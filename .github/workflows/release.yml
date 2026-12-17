@@ -76,6 +76,7 @@ jobs:
           \`\`\`
           EOF
           gh release create "${GITHUB_REF_NAME}" \
+            -R "${GITHUB_REPOSITORY}" \
             release-assets/aegis-vault-windows-x86_64.exe \
             release-assets/aegis-vault-linux-x86_64 \
             release-assets/SHA256SUMS.txt \
