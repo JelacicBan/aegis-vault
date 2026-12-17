@@ -51,8 +51,8 @@ Jede direkte Abhängigkeit im Workspace ist bewusst gewählt, aktiv gewartet, un
 
 | Crate | Zweck & Sicherheitsbegründung |
 |---|---|
-| `eframe` *(nur `glow`, `default_fonts`, `x11`, `wayland`, ohne `persistence`)* | Reine Rust-Desktop-GUI ohne Browser-/WebView-/JavaScript-Angriffsfläche; teilt denselben Vault und dieselben `vault-core`/`vault-os`-Sicherheitsprimitive. |
-| `zxcvbn`, `zeroize` | Live-Passwortstärkebalken bei der Ersteinrichtung und deterministisches Löschen aller Eingabepuffer. |
+| `tauri` *(v2)* + `tauri-plugin-dialog` | Schlanke native Desktop-App (Windows 11 WebView2 / Linux WebKitGTK) mit strikter Offline-CSP (`connect-src 'none'`), zero `node_modules` und 100 % Rust-Zero-Knowledge-Backend (`vault-core` + `vault-os`). |
+| `serde`, `serde_json`, `zxcvbn`, `zeroize` | Typisierte IPC-DTOs, Live-Stärkebewertung und deterministisches Überschreiben von Passwort-Puffern. |
 
 ## Entwicklungs- & Test-Abhängigkeiten (`dev-dependencies` / `fuzz`)
 

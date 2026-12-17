@@ -1,0 +1,694 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Aegis Vault</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <!-- Ambient Background Glow (for Auth & Onboarding screens) -->
+  <div class="ambient-bg" aria-hidden="true">
+    <div class="ambient-orb orb-1"></div>
+    <div class="ambient-orb orb-2"></div>
+  </div>
+
+  <!-- =========================================================
+       VIEW 1: FIRST-RUN ONBOARDING (CREATE VAULT)
+       ========================================================= -->
+  <section id="view-create" class="auth-shell hidden">
+    <div class="auth-card auth-card-wide">
+      <div class="brand-hero">
+        <div class="brand-emblem">
+          <svg viewBox="0 0 64 64" width="44" height="44" fill="none">
+            <defs>
+              <linearGradient id="g-shield-1" x1="10%" y1="5%" x2="90%" y2="95%">
+                <stop offset="0%" stop-color="#38BDF8"/>
+                <stop offset="50%" stop-color="#6366F1"/>
+                <stop offset="100%" stop-color="#10B981"/>
+              </linearGradient>
+            </defs>
+            <path d="M32 6 L52 14 V31 C52 44 43 53 32 57 C21 53 12 44 12 31 V14 Z" fill="url(#g-shield-1)" fill-opacity="0.18" stroke="url(#g-shield-1)" stroke-width="2.5"/>
+            <circle cx="32" cy="29" r="5" fill="url(#g-shield-1)"/>
+            <rect x="29.75" y="32" width="4.5" height="10" rx="2.25" fill="url(#g-shield-1)"/>
+          </svg>
+        </div>
+        <h1>Willkommen bei Aegis Vault</h1>
+        <p class="subtitle">Offline Zero-Knowledge-Tresor · Argon2id &amp; XChaCha20-Poly1305</p>
+      </div>
+
+      <form id="form-create" class="stack-md" autocomplete="off">
+        <div class="field-group">
+          <div class="field-header">
+            <label for="create-pw">Master-Passwort</label>
+            <button type="button" id="btn-suggest-pw" class="link-btn">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3l1.9 5.8L20 11l-6.1 2.2L12 19l-1.9-5.8L4 11l6.1-2.2z"/></svg>
+              Passphrase vorschlagen
+            </button>
+          </div>
+          <div class="input-wrap">
+            <input id="create-pw" type="password" placeholder="Mindestens 14 Zeichen (z. B. 6-Wort-Passphrase)" required />
+            <button type="button" class="icon-btn-in" data-toggle-pw="create-pw" title="Anzeigen/Verbergen">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>
+            </button>
+          </div>
+          <div class="strength-segments" id="create-strength-bars">
+            <span></span><span></span><span></span><span></span>
+          </div>
+          <p id="create-strength-hint" class="field-hint">Mindestens 14 Zeichen und Sicherheitsstufe 4/4 erforderlich.</p>
+        </div>
+
+        <div class="field-group">
+          <label for="create-pw-confirm">Master-Passwort bestätigen</label>
+          <div class="input-wrap">
+            <input id="create-pw-confirm" type="password" placeholder="Master-Passwort wiederholen" required />
+            <button type="button" class="icon-btn-in" data-toggle-pw="create-pw-confirm" title="Anzeigen/Verbergen">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>
+            </button>
+          </div>
+        </div>
+
+        <div id="create-error" class="alert-error hidden"></div>
+
+        <button type="submit" id="btn-create-submit" class="btn-primary btn-lg btn-full">
+          <span class="btn-label">Verschlüsselten Vault erstellen</span>
+          <span class="spinner hidden"></span>
+        </button>
+
+        <div class="auth-meta-pill">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+          <span id="create-vault-path">Lokaler Speicherort</span>
+        </div>
+      </form>
+    </div>
+  </section>
+
+  <!-- =========================================================
+       VIEW 2: EMERGENCY RECOVERY KIT (POST-CREATE)
+       ========================================================= -->
+  <section id="view-backup" class="auth-shell hidden">
+    <div class="auth-card auth-card-kit">
+      <div class="kit-badge">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="20 6 9 17 4 12"/></svg>
+        Vault erfolgreich erstellt
+      </div>
+      <h2>Dein Notfall-Sicherungspaket</h2>
+      <p class="subtitle" id="kit-kdf-info">Argon2id kalibriert</p>
+
+      <div class="kit-box">
+        <div class="kit-box-head">
+          <div>
+            <span class="kit-label">128-Bit Secret Key</span>
+            <p class="kit-desc">Getrennt von Backups aufbewahren. Ohne diesen Schlüssel ist ein gestohlener Vault nutzlos.</p>
+          </div>
+          <button type="button" id="btn-copy-kit-sk" class="btn-secondary btn-sm">Kopieren</button>
+        </div>
+        <div id="kit-secret-key" class="mono-code accent-text"></div>
+      </div>
+
+      <div class="kit-box" id="kit-recovery-wrap">
+        <div class="kit-box-head">
+          <div>
+            <span class="kit-label">Einmaliger Recovery-Code</span>
+            <p class="kit-desc">Ausdrucken und offline verwahren. Ermöglicht einmalige Wiederherstellung bei vergessenem Passwort.</p>
+          </div>
+          <button type="button" id="btn-copy-kit-rec" class="btn-secondary btn-sm">Kopieren</button>
+        </div>
+        <div id="kit-recovery-code" class="mono-code warn-text"></div>
+      </div>
+
+      <label class="checkbox-card">
+        <input type="checkbox" id="kit-ack" />
+        <span>Ich habe meinen Secret Key &amp; Recovery-Code sicher notiert bzw. gesichert.</span>
+      </label>
+
+      <button type="button" id="btn-kit-continue" class="btn-primary btn-lg btn-full" disabled>
+        Tresor öffnen
+      </button>
+    </div>
+  </section>
+
+  <!-- =========================================================
+       VIEW 3: LOCK SCREEN
+       ========================================================= -->
+  <section id="view-locked" class="auth-shell hidden">
+    <div class="auth-card">
+      <div class="brand-hero">
+        <div class="brand-emblem">
+          <svg viewBox="0 0 64 64" width="44" height="44" fill="none">
+            <defs>
+              <linearGradient id="g-shield-2" x1="10%" y1="5%" x2="90%" y2="95%">
+                <stop offset="0%" stop-color="#38BDF8"/>
+                <stop offset="50%" stop-color="#6366F1"/>
+                <stop offset="100%" stop-color="#10B981"/>
+              </linearGradient>
+            </defs>
+            <path d="M32 6 L52 14 V31 C52 44 43 53 32 57 C21 53 12 44 12 31 V14 Z" fill="url(#g-shield-2)" fill-opacity="0.18" stroke="url(#g-shield-2)" stroke-width="2.5"/>
+            <rect x="23" y="29" width="18" height="14" rx="4" fill="url(#g-shield-2)"/>
+            <path d="M27 29 V24 C27 21.2 29.2 19 32 19 C34.8 19 37 21.2 37 24 V29" stroke="url(#g-shield-2)" stroke-width="2.6" stroke-linecap="round"/>
+          </svg>
+        </div>
+        <h1>Aegis Vault</h1>
+        <p class="subtitle">Tresor gesperrt · Offline Zero-Knowledge</p>
+      </div>
+
+      <div id="lock-warning" class="alert-warn hidden"></div>
+
+      <form id="form-unlock" class="stack-md" autocomplete="off">
+        <div class="field-group">
+          <label for="unlock-pw">Master-Passwort</label>
+          <div class="input-wrap">
+            <input id="unlock-pw" type="password" placeholder="Master-Passwort eingeben..." required autofocus />
+            <button type="button" class="icon-btn-in" data-toggle-pw="unlock-pw" title="Anzeigen/Verbergen">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>
+            </button>
+          </div>
+        </div>
+
+        <div class="field-group hidden" id="unlock-sk-group">
+          <label for="unlock-sk">128-Bit Secret Key (vault.key nicht gefunden)</label>
+          <input id="unlock-sk" type="password" placeholder="AEGIS-XXXX-XXXX-..." />
+        </div>
+
+        <div id="unlock-error" class="alert-error hidden"></div>
+
+        <button type="submit" id="btn-unlock-submit" class="btn-primary btn-lg btn-full">
+          <span class="btn-label">Tresor entsperren</span>
+          <span class="spinner hidden"></span>
+        </button>
+
+        <div class="auth-meta-pill">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+          <span id="lock-vault-path">vault.aegis</span>
+        </div>
+      </form>
+    </div>
+  </section>
+
+  <!-- =========================================================
+       VIEW 4: MAIN WORKSPACE (3-COLUMN COMMERCIAL DESKTOP APP)
+       ========================================================= -->
+  <div id="view-main" class="workspace hidden">
+    <!-- COLUMN 1: NAVIGATION RAIL -->
+    <aside class="nav-rail">
+      <div class="nav-brand">
+        <div class="nav-logo">
+          <svg viewBox="0 0 64 64" width="26" height="26" fill="none">
+            <defs>
+              <linearGradient id="g-nav" x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stop-color="#38BDF8"/>
+                <stop offset="100%" stop-color="#10B981"/>
+              </linearGradient>
+            </defs>
+            <path d="M32 6 L52 14 V31 C52 44 43 53 32 57 C21 53 12 44 12 31 V14 Z" fill="url(#g-nav)" fill-opacity="0.2" stroke="url(#g-nav)" stroke-width="3"/>
+            <circle cx="32" cy="29" r="5" fill="url(#g-nav)"/>
+            <rect x="29.5" y="32" width="5" height="10" rx="2.5" fill="url(#g-nav)"/>
+          </svg>
+        </div>
+        <div>
+          <div class="nav-title">Aegis Vault</div>
+          <div class="nav-ver">Offline · Zero-Knowledge</div>
+        </div>
+      </div>
+
+      <div class="nav-scroll">
+        <div class="nav-section-label">TRESOR</div>
+        <button class="nav-item active" data-filter="all">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
+          <span>Alle Einträge</span>
+          <span class="nav-count" id="count-all">0</span>
+        </button>
+        <button class="nav-item" data-filter="favorites">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+          <span>Favoriten</span>
+          <span class="nav-count" id="count-fav">0</span>
+        </button>
+        <button class="nav-item" data-filter="totp">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15.5 14"/></svg>
+          <span>2FA / TOTP</span>
+          <span class="nav-count" id="count-totp">0</span>
+        </button>
+
+        <div id="nav-tags-section" class="hidden">
+          <div class="nav-section-label">TAGS</div>
+          <div id="nav-tags-list"></div>
+        </div>
+
+        <div class="nav-section-label">WERKZEUGE</div>
+        <button class="nav-item" id="btn-open-generator">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3l1.9 5.8L20 11l-6.1 2.2L12 19l-1.9-5.8L4 11l6.1-2.2z"/></svg>
+          <span>Generator</span>
+        </button>
+        <button class="nav-item" id="btn-open-audit">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><polyline points="9 12 11 14 15 10"/></svg>
+          <span>Sicherheits-Audit</span>
+        </button>
+        <button class="nav-item" id="btn-open-settings">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.01a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+          <span>Schlüssel &amp; Backup</span>
+        </button>
+      </div>
+
+      <div class="nav-footer">
+        <button id="btn-lock-now" class="lock-pill" title="Sofort sperren &amp; RAM löschen (Strg+L)">
+          <span class="lock-pill-left">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+            <span>Sperren</span>
+          </span>
+          <span id="auto-lock-timer" class="lock-timer">02:00</span>
+        </button>
+      </div>
+    </aside>
+
+    <!-- COLUMN 2: ENTRY LIST -->
+    <section class="list-pane">
+      <div class="list-toolbar">
+        <div class="search-box">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+          <input id="search-input" type="text" placeholder="Suchen..." autocomplete="off" />
+          <kbd class="kbd-hint">Strg+K</kbd>
+        </div>
+        <button id="btn-new-entry" class="btn-primary btn-icon-text" title="Neuer Eintrag (Strg+N)">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+          <span>Neu</span>
+        </button>
+      </div>
+
+      <div class="list-subheader">
+        <span id="list-heading">Alle Einträge</span>
+        <span id="list-visible-count" class="muted">0</span>
+      </div>
+
+      <div id="entry-list" class="entry-list"></div>
+    </section>
+
+    <!-- COLUMN 3: DETAIL CANVAS -->
+    <main class="detail-pane">
+      <div id="detail-empty" class="empty-canvas">
+        <div class="empty-icon">
+          <svg width="42" height="42" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><circle cx="12" cy="11" r="2.2"/><path d="M12 13.2V16"/></svg>
+        </div>
+        <h3>Bereit für deine Zugangsdaten</h3>
+        <p>Wähle links einen Eintrag aus oder erstelle deinen ersten Eintrag — lokal verschlüsselt mit XChaCha20-Poly1305.</p>
+        <button id="btn-empty-add" class="btn-primary">+ Ersten Eintrag anlegen</button>
+      </div>
+
+      <div id="detail-content" class="detail-content hidden">
+        <header class="detail-header">
+          <div class="detail-title-group">
+            <div id="detail-avatar" class="avatar avatar-lg">G</div>
+            <div>
+              <h2 id="detail-title">GitHub</h2>
+              <p id="detail-url-sub" class="detail-sub"></p>
+            </div>
+          </div>
+          <div class="detail-actions">
+            <button id="btn-detail-fav" class="btn-ghost-icon" title="Favorit umschalten">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+            </button>
+            <button id="btn-detail-edit" class="btn-secondary btn-sm">Bearbeiten</button>
+            <button id="btn-detail-delete" class="btn-danger-ghost btn-sm">Löschen</button>
+          </div>
+        </header>
+
+        <div class="detail-cards">
+          <!-- Primary Credentials Card -->
+          <div class="glass-card">
+            <div class="field-row">
+              <div class="field-row-content">
+                <div class="field-row-label">BENUTZERNAME</div>
+                <div id="detail-username" class="field-row-value">—</div>
+              </div>
+              <button id="btn-copy-user" class="btn-copy">Kopieren</button>
+            </div>
+
+            <div class="divider"></div>
+
+            <div class="field-row">
+              <div class="field-row-content">
+                <div class="field-row-label-row">
+                  <span class="field-row-label">PASSWORT</span>
+                  <span id="detail-pw-strength" class="pill-strength">Stark</span>
+                </div>
+                <div id="detail-password" class="field-row-value mono-pw">••••••••••••••••</div>
+              </div>
+              <div class="row-btns">
+                <button id="btn-toggle-reveal" class="btn-ghost btn-sm">Zeigen</button>
+                <button id="btn-copy-pw" class="btn-primary btn-sm">Kopieren</button>
+              </div>
+            </div>
+
+            <!-- TOTP Section (shown if entry has 2FA) -->
+            <div id="detail-totp-block" class="hidden">
+              <div class="divider"></div>
+              <div class="field-row">
+                <div class="field-row-content">
+                  <div class="field-row-label">2FA / EINMALCODE (RFC 6238)</div>
+                  <div class="totp-display">
+                    <span id="detail-totp-code" class="totp-digits">000 000</span>
+                    <div class="totp-ring-wrap">
+                      <svg class="totp-ring" viewBox="0 0 36 36" width="30" height="30">
+                        <circle class="totp-ring-bg" cx="18" cy="18" r="15"/>
+                        <circle id="totp-ring-fg" class="totp-ring-fg" cx="18" cy="18" r="15" stroke-dasharray="94.25" stroke-dashoffset="0"/>
+                      </svg>
+                      <span id="detail-totp-secs" class="totp-secs">30</span>
+                    </div>
+                  </div>
+                </div>
+                <button id="btn-copy-totp" class="btn-copy">Kopieren</button>
+              </div>
+            </div>
+
+            <!-- URL Section -->
+            <div id="detail-url-block" class="hidden">
+              <div class="divider"></div>
+              <div class="field-row">
+                <div class="field-row-content">
+                  <div class="field-row-label">WEBSITE</div>
+                  <div id="detail-url" class="field-row-value accent-text"></div>
+                </div>
+                <button id="btn-copy-url" class="btn-copy">Kopieren</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Tags & Notes Card -->
+          <div id="detail-extra-card" class="glass-card hidden">
+            <div id="detail-tags-block" class="hidden">
+              <div class="field-row-label">TAGS</div>
+              <div id="detail-tags" class="tags-wrap"></div>
+            </div>
+            <div id="detail-notes-block" class="hidden">
+              <div class="field-row-label" style="margin-top: 12px;">NOTIZEN</div>
+              <div id="detail-notes" class="notes-body"></div>
+            </div>
+          </div>
+
+          <!-- Password History Card -->
+          <div id="detail-history-card" class="glass-card hidden">
+            <div class="history-head">
+              <span class="field-row-label" id="detail-history-label">PASSWORT-VERLAUF</span>
+              <button id="btn-toggle-history" class="btn-ghost btn-sm">Anzeigen</button>
+            </div>
+            <div id="detail-history-list" class="history-list hidden"></div>
+          </div>
+
+          <!-- Timestamps Footer -->
+          <div class="detail-meta-footer">
+            <span id="detail-created">Erstellt: —</span>
+            <span>·</span>
+            <span id="detail-updated">Aktualisiert: —</span>
+          </div>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <!-- =========================================================
+       SLIDE-OVER DRAWER: ADD / EDIT ENTRY
+       ========================================================= -->
+  <div id="drawer-backdrop" class="backdrop hidden"></div>
+  <aside id="drawer-entry" class="drawer hidden" aria-modal="true">
+    <div class="drawer-head">
+      <h3 id="drawer-title">Neuer Eintrag</h3>
+      <button type="button" class="icon-close" data-close-drawer>&times;</button>
+    </div>
+    <form id="form-entry" class="drawer-body" autocomplete="off">
+      <input type="hidden" id="entry-id" />
+
+      <div class="field-group">
+        <label for="entry-title">Titel *</label>
+        <input id="entry-title" type="text" placeholder="z. B. GitHub, Online-Banking, Amazon" required />
+      </div>
+
+      <div class="field-group">
+        <label for="entry-username">Benutzername / E-Mail</label>
+        <input id="entry-username" type="text" placeholder="name@example.com" />
+      </div>
+
+      <div class="field-group">
+        <div class="field-header">
+          <label for="entry-password">Passwort</label>
+          <button type="button" id="btn-inline-gen" class="link-btn">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3l1.9 5.8L20 11l-6.1 2.2L12 19l-1.9-5.8L4 11l6.1-2.2z"/></svg>
+            Starkes Passwort generieren
+          </button>
+        </div>
+        <div class="input-wrap">
+          <input id="entry-password" type="password" placeholder="Leer lassen für automatisches 24-Zeichen-Passwort" />
+          <button type="button" class="icon-btn-in" data-toggle-pw="entry-password" title="Anzeigen/Verbergen">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>
+          </button>
+        </div>
+      </div>
+
+      <div class="field-group">
+        <label for="entry-url">Website / URL</label>
+        <input id="entry-url" type="text" placeholder="https://example.com" />
+      </div>
+
+      <div class="field-group">
+        <label for="entry-tags">Tags (kommagetrennt)</label>
+        <input id="entry-tags" type="text" placeholder="arbeit, finanzen, privat" />
+      </div>
+
+      <div class="field-group">
+        <label for="entry-totp">2FA / TOTP Secret (Base32, optional)</label>
+        <div class="input-wrap">
+          <input id="entry-totp" type="password" placeholder="z. B. JBSWY3DPEHPK3PXP" />
+          <button type="button" class="icon-btn-in" data-toggle-pw="entry-totp" title="Anzeigen/Verbergen">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>
+          </button>
+        </div>
+      </div>
+
+      <div class="field-group">
+        <label for="entry-notes">Notizen</label>
+        <textarea id="entry-notes" rows="3" placeholder="Sicherheitsfragen, PINs, Kundennummer..."></textarea>
+      </div>
+
+      <label class="checkbox-row">
+        <input type="checkbox" id="entry-favorite" />
+        <span>Als Favorit markieren</span>
+      </label>
+
+      <div id="entry-form-error" class="alert-error hidden"></div>
+
+      <div class="drawer-footer">
+        <button type="button" class="btn-secondary" data-close-drawer>Abbrechen</button>
+        <button type="submit" class="btn-primary">Verschlüsselt speichern</button>
+      </div>
+    </form>
+  </aside>
+
+  <!-- =========================================================
+       MODAL: PASSWORD & DICEWARE GENERATOR
+       ========================================================= -->
+  <div id="modal-generator" class="modal-overlay hidden">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3>Passwort-Generator</h3>
+        <button type="button" class="icon-close" data-close-modal>&times;</button>
+      </div>
+
+      <div class="segmented" id="gen-mode-switch">
+        <button type="button" class="seg-btn active" data-gen-mode="random">Zufallspasswort</button>
+        <button type="button" class="seg-btn" data-gen-mode="diceware">EFF-Diceware-Passphrase</button>
+      </div>
+
+      <div class="gen-preview-box">
+        <div id="gen-output" class="mono-pw gen-output"></div>
+        <div class="gen-entropy-row">
+          <span id="gen-entropy-badge" class="pill-strength strong">157 Bit Entropie</span>
+          <span class="muted small">OS-CSPRNG ohne Modulo-Bias</span>
+        </div>
+      </div>
+
+      <div id="gen-random-controls" class="stack-sm">
+        <div class="slider-row">
+          <label for="gen-length">Länge</label>
+          <span id="gen-length-val" class="mono-val">24</span>
+        </div>
+        <input id="gen-length" type="range" min="12" max="64" value="24" />
+        <div class="toggle-pills">
+          <label class="pill-check"><input type="checkbox" id="gen-lower" checked /><span>a–z</span></label>
+          <label class="pill-check"><input type="checkbox" id="gen-upper" checked /><span>A–Z</span></label>
+          <label class="pill-check"><input type="checkbox" id="gen-digits" checked /><span>0–9</span></label>
+          <label class="pill-check"><input type="checkbox" id="gen-symbols" checked /><span>!@#</span></label>
+        </div>
+      </div>
+
+      <div id="gen-diceware-controls" class="stack-sm hidden">
+        <div class="slider-row">
+          <label for="gen-words">Wörter (offizielle 7.776er EFF-Liste)</label>
+          <span id="gen-words-val" class="mono-val">6</span>
+        </div>
+        <input id="gen-words" type="range" min="5" max="12" value="6" />
+      </div>
+
+      <div class="modal-footer">
+        <button type="button" id="btn-gen-refresh" class="btn-secondary">Neu würfeln</button>
+        <button type="button" id="btn-gen-copy" class="btn-primary">Kopieren (15s Auto-Clear)</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- =========================================================
+       MODAL: OFFLINE SECURITY AUDIT DASHBOARD
+       ========================================================= -->
+  <div id="modal-audit" class="modal-overlay hidden">
+    <div class="modal-card modal-card-lg">
+      <div class="modal-head">
+        <h3>Offline-Sicherheitsaudit</h3>
+        <button type="button" class="icon-close" data-close-modal>&times;</button>
+      </div>
+
+      <div class="audit-hero">
+        <div class="score-ring-wrap">
+          <svg viewBox="0 0 100 100" width="92" height="92">
+            <circle class="score-ring-bg" cx="50" cy="50" r="42"/>
+            <circle id="audit-score-ring" class="score-ring-fg" cx="50" cy="50" r="42" stroke-dasharray="263.89" stroke-dashoffset="0"/>
+          </svg>
+          <div class="score-ring-text"><span id="audit-score-num">100</span><small>%</small></div>
+        </div>
+        <div class="audit-kpis">
+          <div class="kpi-card">
+            <div class="kpi-val danger-text" id="audit-weak-count">0</div>
+            <div class="kpi-lbl">Schwach</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-val warn-text" id="audit-dup-count">0</div>
+            <div class="kpi-lbl">Doppelt</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-val warn-text" id="audit-old-count">0</div>
+            <div class="kpi-lbl">Alt (&gt;180 Tage)</div>
+          </div>
+        </div>
+      </div>
+
+      <div id="audit-findings" class="audit-findings"></div>
+
+      <div class="modal-footer">
+        <span class="muted small">100 % lokal analysiert · Keine Daten verlassen dein Gerät</span>
+        <button type="button" class="btn-primary" data-close-modal>Schließen</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- =========================================================
+       MODAL: KEYS, BACKUP & SETTINGS
+       ========================================================= -->
+  <div id="modal-settings" class="modal-overlay hidden">
+    <div class="modal-card modal-card-lg">
+      <div class="modal-head">
+        <h3>Schlüssel, Backup &amp; Einstellungen</h3>
+        <button type="button" class="icon-close" data-close-modal>&times;</button>
+      </div>
+
+      <div class="settings-tabs">
+        <button type="button" class="tab-btn active" data-settings-tab="general">Auto-Lock &amp; Info</button>
+        <button type="button" class="tab-btn" data-settings-tab="master">Master-Passwort</button>
+        <button type="button" class="tab-btn" data-settings-tab="backup">Backup &amp; Import</button>
+      </div>
+
+      <!-- Tab: General -->
+      <div id="tab-general" class="tab-panel stack-md">
+        <div class="field-group">
+          <label for="select-autolock">Automatisches Sperren nach Inaktivität</label>
+          <select id="select-autolock">
+            <option value="60">1 Minute</option>
+            <option value="120">2 Minuten (Standard)</option>
+            <option value="300">5 Minuten</option>
+            <option value="900">15 Minuten</option>
+          </select>
+        </div>
+        <div class="info-grid">
+          <div class="info-row"><span>Vault-Datei</span><code id="info-vault-path">—</code></div>
+          <div class="info-row"><span>Secret-Key-Datei</span><code id="info-key-path">—</code></div>
+          <div class="info-row"><span>Key-Generation</span><code id="info-key-gen">1</code></div>
+          <div class="info-row"><span>Kryptografie</span><code>Argon2id + HKDF-SHA256 + XChaCha20-Poly1305</code></div>
+        </div>
+      </div>
+
+      <!-- Tab: Master Password & Key Rotation -->
+      <div id="tab-master" class="tab-panel stack-md hidden">
+        <form id="form-change-master" class="stack-sm" autocomplete="off">
+          <p class="muted small">Wechselt dein Master-Passwort durch Re-Wrapping des Vault-Keys (ohne Neuverschlüsselung aller Einträge).</p>
+          <input id="cm-current" type="password" placeholder="Aktuelles Master-Passwort" required />
+          <input id="cm-new" type="password" placeholder="Neues Master-Passwort (mind. 14 Zeichen, Score 4/4)" required />
+          <input id="cm-confirm" type="password" placeholder="Neues Master-Passwort bestätigen" required />
+          <div id="cm-error" class="alert-error hidden"></div>
+          <button type="submit" class="btn-primary">Master-Passwort ändern</button>
+        </form>
+
+        <div class="divider"></div>
+
+        <div class="stack-sm">
+          <div class="field-row-label">VAULT-KEY ROTATION</div>
+          <p class="muted small">Erzeugt einen neuen 256-Bit Vault-Key und verschlüsselt alle Einträge neu.</p>
+          <div class="inline-form">
+            <input id="rk-pw" type="password" placeholder="Master-Passwort zur Bestätigung" />
+            <button type="button" id="btn-rotate-key" class="btn-secondary">Key rotieren</button>
+          </div>
+          <div id="rk-result" class="mono-code warn-text hidden"></div>
+        </div>
+      </div>
+
+      <!-- Tab: Backup & Import -->
+      <div id="tab-backup" class="tab-panel stack-md hidden">
+        <div class="stack-sm">
+          <div class="field-row-label">VERSCHLÜSSELTES BACKUP EXPORTIEREN</div>
+          <p class="muted small">Erstellt ein eigenständiges verschlüsseltes <code>.aegis</code>-Archiv inkl. eigenem 128-Bit Export-Key.</p>
+          <div class="inline-form">
+            <input id="exp-pw" type="password" placeholder="Export-Passwort (mind. 14 Zeichen, 4/4)" />
+            <button type="button" id="btn-export-backup" class="btn-primary">Backup speichern...</button>
+          </div>
+        </div>
+
+        <div class="divider"></div>
+
+        <div class="stack-sm">
+          <div class="field-row-label">CSV IMPORTIEREN (BITWARDEN / KEEPASS)</div>
+          <p class="muted small">Erkennt Bitwarden- und KeePass-CSV-Dateien automatisch und übernimmt Einträge verschlüsselt in den Vault.</p>
+          <button type="button" id="btn-import-csv" class="btn-secondary">CSV-Datei auswählen &amp; importieren...</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- =========================================================
+       MODAL: DELETE CONFIRMATION
+       ========================================================= -->
+  <div id="modal-delete" class="modal-overlay hidden">
+    <div class="modal-card modal-card-sm">
+      <h3>Eintrag löschen?</h3>
+      <p id="delete-confirm-text" class="subtitle">Möchtest du diesen Eintrag wirklich löschen?</p>
+      <p class="muted small">Die vorherige Vault-Version bleibt automatisch in <code>vault.aegis.bak</code> erhalten.</p>
+      <div class="modal-footer">
+        <button type="button" class="btn-secondary" data-close-modal>Abbrechen</button>
+        <button type="button" id="btn-confirm-delete" class="btn-danger">Endgültig löschen</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- =========================================================
+       FLOATING CLIPBOARD & TOAST HUD
+       ========================================================= -->
+  <div id="clipboard-hud" class="clipboard-hud hidden">
+    <div class="clip-hud-top">
+      <div class="clip-hud-title">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="20 6 9 17 4 12"/></svg>
+        <span id="clip-hud-text">Passwort kopiert · Löscht in 15s</span>
+      </div>
+      <button type="button" id="btn-clip-clear-now" class="clip-clear-btn">Leeren</button>
+    </div>
+    <div class="clip-bar-track"><div id="clip-bar-fill" class="clip-bar-fill"></div></div>
+    <div class="clip-sub">Windows-Clipboard-Verlauf &amp; Cloud-Sync deaktiviert</div>
+  </div>
+
+  <div id="toast-hud" class="toast-hud hidden"></div>
+
+  <script src="app.js"></script>
+</body>
+</html>

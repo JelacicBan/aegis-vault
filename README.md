@@ -2,7 +2,7 @@
 
 **Aegis Vault** ist ein lokaler, offline-first Zero-Knowledge-Passwort-Manager in Rust für **Windows 11**, **Linux** und **macOS** — mit **schlanker nativer Desktop-GUI**, Terminal-UI (TUI) und CLI.
 
-- **Schöne, einfache Desktop-GUI (`aegis-vault-gui`):** Modernes dunkles Design, 1-Klick-Kopieren mit 15-s-Auto-Clear-Balken, Live-2FA/TOTP-Anzeige, integrierter Passwort- & EFF-Diceware-Generator, Offline-Audit — ganz ohne Browser/Electron und ohne schwarzes Konsolenfenster unter Windows 11.
+- **Kommerzielle Obsidian Desktop-GUI (`aegis-vault-gui`):** Gebaut mit **Tauri v2** (natives Windows-11-WebView2, null `node_modules`, strikte Offline-CSP `connect-src 'none'`, eigenes Aegis-App-Icon, kein Konsolenfenster). 3-Spalten-Workspace im Obsidian-Design mit farbcodierter Passwort-Anzeige, animiertem 2FA/TOTP-Countdown-Ring, 1-Klick-Kopieren mit schwebendem 15-s-Auto-Clear-Balken, Slide-Over-Editor, Passwort- & EFF-Diceware-Generator, Security-Score-Dashboard sowie In-App-Backup, CSV-Import und Master-Passwort-/Key-Rotation.
 - **Zero-Knowledge & Offline-First:** Kein Cloud-Zwang, keine Telemetrie, keinerlei Netzwerkzugriffe im Normalbetrieb (optionaler HIBP k-Anonymity Breach-Check standardmäßig AUS).
 - **Kryptografie auf Höchststandard:** Argon2id (auf dem Gerät kalibriert, mind. 64 MiB / 3 Iterationen / 4 Lanes) + getrennt gespeicherter **128-Bit Secret Key** (HKDF-SHA256) + zweistufiges **XChaCha20-Poly1305** (192-Bit-Zufallsnonces, Header als AAD).
 - **Laufzeithärtung:** `VirtualLock`/`mlock`, Core-/Crash-Dump-Sperre, Auto-Lock (Standard 2 Min.), Windows-11-Clipboard-Schutz (kein Verlauf/Cloud-Sync, 15 s Auto-Clear), persistente Brute-Force-Bremse.

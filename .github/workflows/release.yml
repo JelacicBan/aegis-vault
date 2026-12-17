@@ -13,6 +13,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Install Linux Desktop GUI headers (Tauri v2)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev libayatana-appindicator3-dev patchelf
       - uses: dtolnay/rust-toolchain@stable
       - run: cargo build --release --locked --workspace
       - run: |
@@ -64,13 +68,13 @@ jobs:
         run: |
           SUMS="$(cat release-assets/SHA256SUMS.txt)"
           cat <<EOF > release-notes.md
-          ## Quick Install (Desktop GUI + CLI)
+          ## Quick Install — Commercial-Grade Desktop App + CLI
 
           ### Windows 11 — 1-Line PowerShell Installer (SHA-256 verified + Desktop & Start Menu shortcuts)
           \`\`\`powershell
           irm https://raw.githubusercontent.com/JelacicBan/aegis-vault/main/install.ps1 | iex
           \`\`\`
-          Or download \`aegis-vault-gui-windows-x86_64.exe\` below and **double-click** it — a clean native dark Desktop GUI opens with zero terminal window required!
+          Or download \`aegis-vault-gui-windows-x86_64.exe\` below and **double-click** it!
 
           ### Linux (x86_64) — 1-Line Installer (SHA-256 verified)
           \`\`\`bash
@@ -79,10 +83,9 @@ jobs:
 
           ---
 
-          ## What's Included
-          - **Native Desktop GUI (\`aegis-vault-gui\`):** Minimal dark-mode UI built in pure Rust (\`eframe\`/\`egui\`, zero WebView/Electron, \`#![forbid(unsafe_code)]\`), 1-click Copy with 15s auto-clear progress bar, live 2FA/TOTP countdown, built-in CSPRNG & EFF-Diceware generator, offline password audit, and automatic 2-minute lock.
-          - **CLI & TUI (\`aegis-vault\`):** Full command-line and terminal interface sharing the exact same encrypted vault.
-          - **Zero-Knowledge Cryptography:** Argon2id (calibrated, >= 64 MiB / 3 iter / 4 lanes) + 128-bit Secret Key (HKDF-SHA256) + XChaCha20-Poly1305 (192-bit nonces, AAD), \`VirtualLock\`/\`mlock\`, Windows 11 Clipboard History & Cloud Clipboard exclusion.
+          ## What's New in ${GITHUB_REF_NAME}
+          - **Commercial-Grade Obsidian Desktop UI (Tauri v2 + native Windows 11 WebView2):** 3-column master-detail layout, bespoke Aegis Shield app icon, 1Password-style color-coded password syntax highlighting, animated circular 2FA/TOTP countdown ring, 4-segment live strength meter, printable Emergency Recovery Kit card, slide-over Add/Edit drawer, interactive Audit Security Score dashboard, in-app Master Password change / Vault Key rotation / Encrypted Backup export / Bitwarden & KeePass CSV import.
+          - **Zero compromises on security:** Strict offline CSP (\`connect-src 'none'\`), zero npm dependencies, zero telemetry, \`#![forbid(unsafe_code)]\` in Rust backend, Argon2id + 128-bit Secret Key (HKDF-SHA256) + XChaCha20-Poly1305, \`VirtualLock\`/\`mlock\`, and Windows 11 Clipboard History & Cloud Clipboard exclusion with 15s auto-clear HUD.
 
           ## SHA-256 Checksums
           \`\`\`text
@@ -96,5 +99,5 @@ jobs:
             release-assets/aegis-vault-gui-linux-x86_64 \
             release-assets/aegis-vault-linux-x86_64 \
             release-assets/SHA256SUMS.txt \
-            --title "Aegis Vault ${GITHUB_REF_NAME} — Native Desktop GUI + CLI" \
+            --title "Aegis Vault ${GITHUB_REF_NAME} — Obsidian Desktop UI + CLI" \
             --notes-file release-notes.md

@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0F172A"/>
+      <stop offset="100%" stop-color="#050810"/>
+    </linearGradient>
+    <linearGradient id="shield" x1="15%" y1="5%" x2="85%" y2="95%">
+      <stop offset="0%" stop-color="#38BDF8"/>
+      <stop offset="50%" stop-color="#6366F1"/>
+      <stop offset="100%" stop-color="#10B981"/>
+    </linearGradient>
+    <linearGradient id="inner" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#1E293B"/>
+      <stop offset="100%" stop-color="#0B1120"/>
+    </linearGradient>
+  </defs>
+  <rect x="16" y="16" width="480" height="480" rx="112" fill="url(#bg)" stroke="#334155" stroke-width="10"/>
+  <path d="M256 78 L404 138 V254 C404 348 338 416 256 442 C174 416 108 348 108 254 V138 Z"
+        fill="url(#shield)"/>
+  <path d="M256 102 L382 153 V252 C382 332 325 391 256 415 C187 391 130 332 130 252 V153 Z"
+        fill="url(#inner)"/>
+  <circle cx="256" cy="232" r="34" fill="url(#shield)"/>
+  <rect x="242" y="252" width="28" height="66" rx="12" fill="url(#shield)"/>
+</svg>

@@ -1,0 +1,1043 @@
+"use strict";
+
+(() => {
+  const tauriCore = window.__TAURI__?.core;
+  const tauriEvent = window.__TAURI__?.event;
+  const tauriDialog = window.__TAURI__?.dialog;
+
+  const invoke = (cmd, args = {}) => {
+    if (!tauriCore) {
+      return Promise.reject("Tauri runtime unavailable");
+    }
+    return tauriCore.invoke(cmd, args);
+  };
+
+  // =========================================================================
+  // Application State
+  // =========================================================================
+  const state = {
+    status: null,
+    filter: "all",        // "all" | "favorites" | "totp" | "tag:<name>"
+    search: "",
+    entries: [],
+    selectedId: null,
+    detail: null,
+    revealPassword: false,
+    showHistory: false,
+    genMode: "random",
+    genValue: "",
+    clipTimer: null,
+    clipEndTime: 0,
+    clipDurationMs: 15000,
+    clipLabel: "Passwort",
+    toastTimer: null,
+  };
+
+  const AVATAR_GRADIENTS = [
+    "linear-gradient(135deg, #0ea5e9, #2563eb)",
+    "linear-gradient(135deg, #6366f1, #8b5cf6)",
+    "linear-gradient(135deg, #10b981, #059669)",
+    "linear-gradient(135deg, #f59e0b, #ea580c)",
+    "linear-gradient(135deg, #ec4899, #be185d)",
+    "linear-gradient(135deg, #14b8a6, #0284c7)",
+  ];
+
+  const $ = (id) => document.getElementById(id);
+
+  // =========================================================================
+  // Helpers
+  // =========================================================================
+  function escapeHtml(str) {
+    return String(str ?? "")
+      .replaceAll("&", "&amp;")
+      .replaceAll("<", "&lt;")
+      .replaceAll(">", "&gt;")
+      .replaceAll('"', "&quot;")
+      .replaceAll("'", "&#39;");
+  }
+
+  function avatarStyle(title) {
+    let hash = 0;
+    for (let i = 0; i < title.length; i++) {
+      hash = (hash * 31 + title.charCodeAt(i)) >>> 0;
+    }
+    const bg = AVATAR_GRADIENTS[hash % AVATAR_GRADIENTS.length];
+    const clean = title.trim();
+    const parts = clean.split(/\s+/).filter(Boolean);
+    const initials =
+      parts.length >= 2
+        ? (parts[0][0] + parts[1][0]).toUpperCase()
+        : (clean.slice(0, 2) || "?").toUpperCase();
+    return { bg, initials };
+  }
+
+  function formatSyntaxPassword(pw) {
+    let html = "";
+    for (const ch of pw) {
+      const safe = escapeHtml(ch);
+      if (/[0-9]/.test(ch)) {
+        html += `<span class="pw-digit">${safe}</span>`;
+      } else if (/[A-Za-z]/.test(ch)) {
+        html += `<span class="pw-letter">${safe}</span>`;
+      } else {
+        html += `<span class="pw-symbol">${safe}</span>`;
+      }
+    }
+    return html;
+  }
+
+  function formatTimestamp(unixSecs) {
+    if (!unixSecs) return "—";
+    try {
+      return new Date(unixSecs * 1000).toLocaleString("de-DE", {
+        day: "2-digit",
+        month: "2-digit",
+        year: "numeric",
+        hour: "2-digit",
+        minute: "2-digit",
+      });
+    } catch {
+      return "—";
+    }
+  }
+
+  function showToast(msg, kind = "info") {
+    const el = $("toast-hud");
+    el.textContent = msg;
+    el.className = `toast-hud ${kind}`;
+    el.classList.remove("hidden");
+    clearTimeout(state.toastTimer);
+    state.toastTimer = setTimeout(() => el.classList.add("hidden"), 3800);
+  }
+
+  function setButtonLoading(btn, loading) {
+    btn.disabled = loading;
+    btn.querySelector(".spinner")?.classList.toggle("hidden", !loading);
+  }
+
+  function showView(viewId) {
+    for (const id of ["view-create", "view-backup", "view-locked", "view-main"]) {
+      $(id).classList.toggle("hidden", id !== viewId);
+    }
+  }
+
+  function formatTimer(secs) {
+    const s = Math.max(0, Math.floor(secs));
+    const m = Math.floor(s / 60);
+    const rem = s % 60;
+    return `${String(m).padStart(2, "0")}:${String(rem).padStart(2, "0")}`;
+  }
+
+  // =========================================================================
+  // Private Clipboard HUD (backed by vault_os::ClipboardGuard)
+  // =========================================================================
+  async function copyWithAutoClear(label, value, triggerBtn = null) {
+    try {
+      const secs = await invoke("copy_secret", { value });
+      state.clipLabel = label;
+      state.clipDurationMs = secs * 1000;
+      state.clipEndTime = Date.now() + state.clipDurationMs;
+      $("clipboard-hud").classList.remove("hidden");
+      updateClipboardHud();
+      if (!state.clipTimer) {
+        state.clipTimer = setInterval(updateClipboardHud, 200);
+      }
+      if (triggerBtn) {
+        const orig = triggerBtn.textContent;
+        triggerBtn.textContent = "✓ Kopiert";
+        triggerBtn.classList.add("copied");
+        setTimeout(() => {
+          triggerBtn.textContent = orig;
+          triggerBtn.classList.remove("copied");
+        }, 1600);
+      }
+    } catch (err) {
+      showToast(`Zwischenablage-Fehler: ${err}`, "error");
+    }
+  }
+
+  function updateClipboardHud() {
+    const leftMs = state.clipEndTime - Date.now();
+    if (leftMs <= 0) {
+      hideClipboardHud();
+      return;
+    }
+    const secs = Math.ceil(leftMs / 1000);
+    const pct = Math.max(0, Math.min(100, (leftMs / state.clipDurationMs) * 100));
+    $("clip-hud-text").textContent = `${state.clipLabel} kopiert · Löscht in ${secs}s`;
+    $("clip-bar-fill").style.width = `${pct}%`;
+  }
+
+  function hideClipboardHud() {
+    clearInterval(state.clipTimer);
+    state.clipTimer = null;
+    $("clipboard-hud").classList.add("hidden");
+  }
+
+  // =========================================================================
+  // Sync Status, Entry List & Detail
+  // =========================================================================
+  async function refreshStatus() {
+    const st = await invoke("get_status");
+    state.status = st;
+
+    $("create-vault-path").textContent = st.vault_path;
+    $("lock-vault-path").textContent = st.vault_path;
+    $("unlock-sk-group").classList.toggle("hidden", st.key_exists);
+
+    if (st.warnings && st.warnings.length > 0) {
+      $("lock-warning").textContent = st.warnings[0];
+      $("lock-warning").classList.remove("hidden");
+    }
+
+    if (st.unlocked) {
+      $("count-all").textContent = st.entry_count;
+      $("count-fav").textContent = st.favorites_count;
+      $("count-totp").textContent = st.totp_count;
+      $("auto-lock-timer").textContent = formatTimer(st.remaining_lock_secs);
+      $("info-vault-path").textContent = st.vault_path;
+      $("info-key-path").textContent = st.key_path;
+      $("info-key-gen").textContent = `Generation #${st.key_generation}`;
+      $("select-autolock").value = String(st.auto_lock_secs);
+      renderNavTags(st.tags);
+    }
+
+    return st;
+  }
+
+  function renderNavTags(tags) {
+    const section = $("nav-tags-section");
+    const list = $("nav-tags-list");
+    if (!tags || tags.length === 0) {
+      section.classList.add("hidden");
+      list.innerHTML = "";
+      return;
+    }
+    section.classList.remove("hidden");
+    list.innerHTML = tags
+      .map((t) => {
+        const key = `tag:${t.name}`;
+        const active = state.filter === key ? "active" : "";
+        return `<button class="nav-item ${active}" data-filter="${escapeHtml(key)}">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/></svg>
+          <span>${escapeHtml(t.name)}</span>
+          <span class="nav-count">${t.count}</span>
+        </button>`;
+      })
+      .join("");
+  }
+
+  async function refreshEntries() {
+    const favoritesOnly = state.filter === "favorites";
+    const totpOnly = state.filter === "totp";
+    const tag = state.filter.startsWith("tag:") ? state.filter.slice(4) : null;
+
+    const headingMap = {
+      all: "Alle Einträge",
+      favorites: "Favoriten",
+      totp: "2FA / TOTP",
+    };
+    $("list-heading").textContent = tag ? `Tag: #${tag}` : (headingMap[state.filter] || "Einträge");
+
+    const entries = await invoke("list_entries", {
+      query: state.search,
+      tag,
+      favoritesOnly,
+      totpOnly,
+    });
+    state.entries = entries;
+    $("list-visible-count").textContent = entries.length;
+    renderEntryList();
+
+    if (state.selectedId && entries.some((e) => e.id === state.selectedId)) {
+      await loadDetail(state.selectedId);
+    } else if (entries.length > 0) {
+      state.selectedId = entries[0].id;
+      renderEntryList();
+      await loadDetail(state.selectedId);
+    } else {
+      state.selectedId = null;
+      state.detail = null;
+      $("detail-content").classList.add("hidden");
+      $("detail-empty").classList.remove("hidden");
+    }
+  }
+
+  function renderEntryList() {
+    const container = $("entry-list");
+    if (state.entries.length === 0) {
+      container.innerHTML = `<div style="padding:28px 14px;text-align:center;color:var(--text-muted);font-size:13px;">Keine passenden Einträge</div>`;
+      return;
+    }
+    container.innerHTML = state.entries
+      .map((e) => {
+        const { bg, initials } = avatarStyle(e.title);
+        const sel = e.id === state.selectedId ? "selected" : "";
+        const star = e.favorite ? `<span class="star-dot">★</span>` : "";
+        const totp = e.has_totp ? `<span class="badge-2fa">2FA</span>` : "";
+        return `<div class="entry-row ${sel}" data-entry-id="${escapeHtml(e.id)}">
+          <div class="avatar" style="background:${bg}">${escapeHtml(initials)}</div>
+          <div class="entry-row-info">
+            <div class="entry-row-top">
+              ${star}
+              <span class="entry-row-title">${escapeHtml(e.title)}</span>
+              ${totp}
+            </div>
+            <div class="entry-row-sub">${escapeHtml(e.username || e.url || "Kein Benutzername")}</div>
+          </div>
+        </div>`;
+      })
+      .join("");
+  }
+
+  async function loadDetail(id) {
+    const detail = await invoke("get_entry", { id });
+    state.detail = detail;
+    state.revealPassword = false;
+    state.showHistory = false;
+    renderDetail();
+  }
+
+  function renderDetail() {
+    const d = state.detail;
+    if (!d) {
+      $("detail-content").classList.add("hidden");
+      $("detail-empty").classList.remove("hidden");
+      return;
+    }
+    $("detail-empty").classList.add("hidden");
+    $("detail-content").classList.remove("hidden");
+
+    const { bg, initials } = avatarStyle(d.title);
+    const av = $("detail-avatar");
+    av.style.background = bg;
+    av.textContent = initials;
+
+    $("detail-title").textContent = d.title;
+    $("detail-url-sub").textContent = d.url || d.username || "Lokaler Eintrag";
+    $("btn-detail-fav").classList.toggle("is-fav", d.favorite);
+
+    $("detail-username").textContent = d.username || "—";
+    $("btn-copy-user").classList.toggle("hidden", !d.username);
+
+    renderDetailPassword();
+
+    // TOTP
+    if (d.has_totp && d.totp) {
+      $("detail-totp-block").classList.remove("hidden");
+      updateTotpWidget(d.totp.code, d.totp.remaining_secs);
+    } else {
+      $("detail-totp-block").classList.add("hidden");
+    }
+
+    // URL
+    if (d.url) {
+      $("detail-url-block").classList.remove("hidden");
+      $("detail-url").textContent = d.url;
+    } else {
+      $("detail-url-block").classList.add("hidden");
+    }
+
+    // Tags & Notes
+    const hasTags = d.tags && d.tags.length > 0;
+    const hasNotes = Boolean(d.notes);
+    $("detail-extra-card").classList.toggle("hidden", !hasTags && !hasNotes);
+    $("detail-tags-block").classList.toggle("hidden", !hasTags);
+    $("detail-notes-block").classList.toggle("hidden", !hasNotes);
+    if (hasTags) {
+      $("detail-tags").innerHTML = d.tags
+        .map((t) => `<span class="tag-chip">#${escapeHtml(t)}</span>`)
+        .join("");
+    }
+    if (hasNotes) {
+      $("detail-notes").textContent = d.notes;
+    }
+
+    // Password history
+    if (d.history && d.history.length > 0) {
+      $("detail-history-card").classList.remove("hidden");
+      $("detail-history-label").textContent = `PASSWORT-VERLAUF (${d.history.length} frühere Versionen)`;
+      $("btn-toggle-history").textContent = state.showHistory ? "Ausblenden" : "Anzeigen";
+      $("detail-history-list").classList.toggle("hidden", !state.showHistory);
+      if (state.showHistory) {
+        $("detail-history-list").innerHTML = d.history
+          .map(
+            (h, idx) => `<div class="history-item">
+              <span class="mono-pw">${state.revealPassword ? formatSyntaxPassword(h.password) : "••••••••••••"}</span>
+              <span class="muted small">${formatTimestamp(h.changed_at)}</span>
+              <button type="button" class="btn-copy btn-sm" data-copy-hist="${idx}">Kopieren</button>
+            </div>`
+          )
+          .join("");
+      }
+    } else {
+      $("detail-history-card").classList.add("hidden");
+    }
+
+    $("detail-created").textContent = `Erstellt: ${formatTimestamp(d.created_at)}`;
+    $("detail-updated").textContent = `Aktualisiert: ${formatTimestamp(d.updated_at)}`;
+  }
+
+  function renderDetailPassword() {
+    const d = state.detail;
+    if (!d) return;
+    const pwEl = $("detail-password");
+    if (state.revealPassword) {
+      pwEl.innerHTML = formatSyntaxPassword(d.password);
+    } else {
+      pwEl.textContent = "••••••••••••••••";
+    }
+    $("btn-toggle-reveal").textContent = state.revealPassword ? "Verbergen" : "Zeigen";
+
+    const pill = $("detail-pw-strength");
+    if (d.password_score >= 4) {
+      pill.textContent = "Sehr stark · 4/4";
+      pill.className = "pill-strength";
+    } else if (d.password_score === 3) {
+      pill.textContent = "Gut · 3/4";
+      pill.className = "pill-strength medium";
+    } else {
+      pill.textContent = `Schwach · ${d.password_score}/4`;
+      pill.className = "pill-strength weak";
+    }
+  }
+
+  function updateTotpWidget(code, remSecs) {
+    const formatted = code.length === 6 ? `${code.slice(0, 3)} ${code.slice(3)}` : code;
+    $("detail-totp-code").textContent = formatted;
+    $("detail-totp-secs").textContent = String(remSecs);
+    const ring = $("totp-ring-fg");
+    const circumference = 94.25;
+    const offset = circumference * (1 - Math.max(0, Math.min(30, remSecs)) / 30);
+    ring.style.strokeDashoffset = String(offset);
+    ring.classList.toggle("expiring", remSecs <= 5);
+  }
+
+  // =========================================================================
+  // Drawers & Modals
+  // =========================================================================
+  function openEntryDrawer(editingDetail = null) {
+    $("entry-form-error").classList.add("hidden");
+    if (editingDetail) {
+      $("drawer-title").textContent = "Eintrag bearbeiten";
+      $("entry-id").value = editingDetail.id;
+      $("entry-title").value = editingDetail.title;
+      $("entry-username").value = editingDetail.username || "";
+      $("entry-password").value = editingDetail.password || "";
+      $("entry-url").value = editingDetail.url || "";
+      $("entry-tags").value = (editingDetail.tags || []).join(", ");
+      $("entry-totp").value = editingDetail.totp_secret || "";
+      $("entry-notes").value = editingDetail.notes || "";
+      $("entry-favorite").checked = Boolean(editingDetail.favorite);
+    } else {
+      $("drawer-title").textContent = "Neuer Eintrag";
+      $("form-entry").reset();
+      $("entry-id").value = "";
+    }
+    $("entry-password").type = "password";
+    $("entry-totp").type = "password";
+    $("drawer-backdrop").classList.remove("hidden");
+    $("drawer-entry").classList.remove("hidden");
+    $("entry-title").focus();
+  }
+
+  function closeEntryDrawer() {
+    $("drawer-backdrop").classList.add("hidden");
+    $("drawer-entry").classList.add("hidden");
+    $("form-entry").reset();
+  }
+
+  function closeAllModals() {
+    for (const id of ["modal-generator", "modal-audit", "modal-settings", "modal-delete"]) {
+      $(id).classList.add("hidden");
+    }
+    closeEntryDrawer();
+  }
+
+  async function refreshGenerator() {
+    const diceware = state.genMode === "diceware";
+    const length = Number($("gen-length").value);
+    const words = Number($("gen-words").value);
+    let lowercase = $("gen-lower").checked;
+    const uppercase = $("gen-upper").checked;
+    const digits = $("gen-digits").checked;
+    const symbols = $("gen-symbols").checked;
+    if (!lowercase && !uppercase && !digits && !symbols) {
+      lowercase = true;
+      $("gen-lower").checked = true;
+    }
+    $("gen-length-val").textContent = String(length);
+    $("gen-words-val").textContent = String(words);
+
+    const res = await invoke("generate_secret", {
+      diceware,
+      length,
+      words,
+      lowercase,
+      uppercase,
+      digits,
+      symbols,
+    });
+    state.genValue = res.value;
+    $("gen-output").innerHTML = formatSyntaxPassword(res.value);
+    const badge = $("gen-entropy-badge");
+    badge.textContent = `${res.entropy_bits} Bit Entropie`;
+    badge.className = res.entropy_bits >= 80 ? "pill-strength" : "pill-strength medium";
+  }
+
+  async function openAuditModal() {
+    const rep = await invoke("run_audit", { maxAgeDays: 180 });
+    $("audit-score-num").textContent = String(rep.security_score);
+    const circ = 263.89;
+    const ring = $("audit-score-ring");
+    ring.style.strokeDashoffset = String(circ * (1 - rep.security_score / 100));
+    ring.style.stroke =
+      rep.security_score >= 85 ? "var(--success)" : rep.security_score >= 60 ? "var(--warning)" : "var(--danger)";
+
+    $("audit-weak-count").textContent = rep.weak_entries.length;
+    $("audit-dup-count").textContent = rep.duplicate_groups.length;
+    $("audit-old-count").textContent = rep.old_entries.length;
+
+    const list = $("audit-findings");
+    const rows = [];
+    for (const w of rep.weak_entries) {
+      rows.push(`<div class="audit-row">
+        <span><strong>${escapeHtml(w.title)}</strong> · Score ${w.score}/4 (${w.length} Zeichen)</span>
+        <span class="audit-tag weak">SCHWACH</span>
+      </div>`);
+    }
+    for (const g of rep.duplicate_groups) {
+      rows.push(`<div class="audit-row">
+        <span>Wiederverwendet: <strong>${escapeHtml(g.join(", "))}</strong></span>
+        <span class="audit-tag dup">DOPPELT</span>
+      </div>`);
+    }
+    for (const o of rep.old_entries) {
+      rows.push(`<div class="audit-row">
+        <span><strong>${escapeHtml(o.title)}</strong> · seit ${o.age_days} Tagen unverändert</span>
+        <span class="audit-tag old">ALT</span>
+      </div>`);
+    }
+    list.innerHTML =
+      rows.length > 0
+        ? rows.join("")
+        : `<div class="audit-row" style="justify-content:center;color:#34d399;">✓ Alle ${rep.total_entries} Einträge haben das Offline-Sicherheitsaudit bestanden!</div>`;
+
+    $("modal-audit").classList.remove("hidden");
+  }
+
+  async function enterUnlockedView() {
+    showView("view-main");
+    await refreshStatus();
+    await refreshEntries();
+  }
+
+  function handleLockedState(reason = null) {
+    state.detail = null;
+    state.entries = [];
+    state.selectedId = null;
+    state.revealPassword = false;
+    closeAllModals();
+    hideClipboardHud();
+    $("unlock-pw").value = "";
+    $("unlock-error").classList.add("hidden");
+    showView("view-locked");
+    $("unlock-pw").focus();
+    if (reason) showToast(reason, "info");
+  }
+
+  // =========================================================================
+  // Event Wiring
+  // =========================================================================
+  function bindEvents() {
+    // Password eye toggles
+    document.querySelectorAll("[data-toggle-pw]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const input = $(btn.dataset.togglePw);
+        input.type = input.type === "password" ? "text" : "password";
+      });
+    });
+
+    // Onboarding: Live strength evaluation
+    let evalTimeout = null;
+    $("create-pw").addEventListener("input", () => {
+      clearTimeout(evalTimeout);
+      evalTimeout = setTimeout(async () => {
+        const res = await invoke("evaluate_password", { password: $("create-pw").value });
+        const bars = $("create-strength-bars");
+        bars.dataset.level = res.length === 0 ? "0" : String(Math.max(1, res.score));
+        const hint = $("create-strength-hint");
+        hint.textContent = res.hint;
+        hint.style.color = res.meets_policy ? "#34d399" : "var(--text-muted)";
+      }, 90);
+    });
+
+    // Suggest 6-word EFF passphrase
+    $("btn-suggest-pw").addEventListener("click", async () => {
+      const phrase = await invoke("suggest_passphrase", { words: 6 });
+      $("create-pw").value = phrase;
+      $("create-pw-confirm").value = phrase;
+      $("create-pw").type = "text";
+      $("create-pw-confirm").type = "text";
+      $("create-pw").dispatchEvent(new Event("input"));
+    });
+
+    // Create Vault Submit
+    $("form-create").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const pw = $("create-pw").value;
+      const confirm = $("create-pw-confirm").value;
+      const errEl = $("create-error");
+      errEl.classList.add("hidden");
+
+      if (pw !== confirm) {
+        errEl.textContent = "Die beiden Passwörter stimmen nicht überein.";
+        errEl.classList.remove("hidden");
+        return;
+      }
+
+      const btn = $("btn-create-submit");
+      setButtonLoading(btn, true);
+      try {
+        const res = await invoke("create_vault", { masterPassword: pw });
+        $("create-pw").value = "";
+        $("create-pw-confirm").value = "";
+        $("kit-kdf-info").textContent = res.kdf_summary;
+        $("kit-secret-key").textContent = res.secret_key;
+        if (res.recovery_code) {
+          $("kit-recovery-wrap").classList.remove("hidden");
+          $("kit-recovery-code").textContent = res.recovery_code;
+        } else {
+          $("kit-recovery-wrap").classList.add("hidden");
+        }
+        $("kit-ack").checked = false;
+        $("btn-kit-continue").disabled = true;
+        showView("view-backup");
+      } catch (err) {
+        errEl.textContent = String(err);
+        errEl.classList.remove("hidden");
+      } finally {
+        setButtonLoading(btn, false);
+      }
+    });
+
+    // Emergency Kit buttons
+    $("btn-copy-kit-sk").addEventListener("click", (e) =>
+      copyWithAutoClear("Secret Key", $("kit-secret-key").textContent, e.currentTarget)
+    );
+    $("btn-copy-kit-rec").addEventListener("click", (e) =>
+      copyWithAutoClear("Recovery-Code", $("kit-recovery-code").textContent, e.currentTarget)
+    );
+    $("kit-ack").addEventListener("change", () => {
+      $("btn-kit-continue").disabled = !$("kit-ack").checked;
+    });
+    $("btn-kit-continue").addEventListener("click", async () => {
+      $("kit-secret-key").textContent = "";
+      $("kit-recovery-code").textContent = "";
+      await enterUnlockedView();
+      showToast("Willkommen in Aegis Vault!", "success");
+    });
+
+    // Unlock Vault Submit
+    $("form-unlock").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const pw = $("unlock-pw").value;
+      const sk = $("unlock-sk").value.trim() || null;
+      const errEl = $("unlock-error");
+      errEl.classList.add("hidden");
+
+      const btn = $("btn-unlock-submit");
+      setButtonLoading(btn, true);
+      try {
+        await invoke("unlock_vault", { masterPassword: pw, secretKeyManual: sk });
+        $("unlock-pw").value = "";
+        $("unlock-sk").value = "";
+        await enterUnlockedView();
+      } catch (err) {
+        errEl.textContent = String(err);
+        errEl.classList.remove("hidden");
+        $("unlock-pw").select();
+      } finally {
+        setButtonLoading(btn, false);
+      }
+    });
+
+    // Navigation rail filters (delegated for dynamic tags)
+    document.querySelector(".nav-scroll").addEventListener("click", async (e) => {
+      const btn = e.target.closest("[data-filter]");
+      if (!btn) return;
+      state.filter = btn.dataset.filter;
+      document.querySelectorAll(".nav-item[data-filter]").forEach((el) => {
+        el.classList.toggle("active", el.dataset.filter === state.filter);
+      });
+      await refreshEntries();
+    });
+
+    // Search input
+    $("search-input").addEventListener("input", async (e) => {
+      state.search = e.target.value;
+      await refreshEntries();
+    });
+
+    // Entry list click
+    $("entry-list").addEventListener("click", async (e) => {
+      const row = e.target.closest("[data-entry-id]");
+      if (!row) return;
+      state.selectedId = row.dataset.entryId;
+      renderEntryList();
+      await loadDetail(state.selectedId);
+    });
+
+    // Lock now
+    $("btn-lock-now").addEventListener("click", async () => {
+      await invoke("lock_vault");
+      handleLockedState("Tresor gesperrt — alle Schlüssel aus dem RAM gelöscht.");
+    });
+
+    // Add / Edit / Delete
+    $("btn-new-entry").addEventListener("click", () => openEntryDrawer(null));
+    $("btn-empty-add").addEventListener("click", () => openEntryDrawer(null));
+    $("btn-detail-edit").addEventListener("click", () => state.detail && openEntryDrawer(state.detail));
+    $("btn-detail-fav").addEventListener("click", async () => {
+      if (!state.detail) return;
+      await invoke("toggle_favorite", { id: state.detail.id });
+      await refreshStatus();
+      await refreshEntries();
+    });
+    $("btn-detail-delete").addEventListener("click", () => {
+      if (!state.detail) return;
+      $("delete-confirm-text").textContent = `Möchtest du „${state.detail.title}“ wirklich entfernen?`;
+      $("modal-delete").classList.remove("hidden");
+    });
+    $("btn-confirm-delete").addEventListener("click", async () => {
+      if (!state.detail) return;
+      await invoke("delete_entry", { id: state.detail.id });
+      closeAllModals();
+      await refreshStatus();
+      await refreshEntries();
+      showToast("Eintrag gelöscht (Backup in .bak erhalten).", "info");
+    });
+
+    // Inline password generator in Add/Edit drawer
+    $("btn-inline-gen").addEventListener("click", async () => {
+      const res = await invoke("generate_secret", {
+        diceware: false,
+        length: 24,
+        words: 6,
+        lowercase: true,
+        uppercase: true,
+        digits: true,
+        symbols: true,
+      });
+      $("entry-password").value = res.value;
+      $("entry-password").type = "text";
+    });
+
+    // Save entry form
+    $("form-entry").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const errEl = $("entry-form-error");
+      errEl.classList.add("hidden");
+      const tags = $("entry-tags")
+        .value.split(",")
+        .map((t) => t.trim())
+        .filter(Boolean);
+      try {
+        const newId = await invoke("save_entry", {
+          input: {
+            id: $("entry-id").value || null,
+            title: $("entry-title").value,
+            username: $("entry-username").value,
+            password: $("entry-password").value,
+            url: $("entry-url").value || null,
+            notes: $("entry-notes").value || null,
+            tags,
+            totp_secret: $("entry-totp").value || null,
+            favorite: $("entry-favorite").checked,
+          },
+        });
+        state.selectedId = newId;
+        closeEntryDrawer();
+        await refreshStatus();
+        await refreshEntries();
+        showToast("Eintrag verschlüsselt gespeichert.", "success");
+      } catch (err) {
+        errEl.textContent = String(err);
+        errEl.classList.remove("hidden");
+      }
+    });
+
+    // Detail copy & reveal buttons
+    $("btn-toggle-reveal").addEventListener("click", () => {
+      state.revealPassword = !state.revealPassword;
+      renderDetailPassword();
+      if (state.showHistory) renderDetail();
+    });
+    $("btn-copy-user").addEventListener("click", (e) =>
+      state.detail && copyWithAutoClear("Benutzername", state.detail.username, e.currentTarget)
+    );
+    $("btn-copy-pw").addEventListener("click", (e) =>
+      state.detail && copyWithAutoClear("Passwort", state.detail.password, e.currentTarget)
+    );
+    $("btn-copy-totp").addEventListener("click", (e) =>
+      state.detail?.totp && copyWithAutoClear("2FA-Code", state.detail.totp.code, e.currentTarget)
+    );
+    $("btn-copy-url").addEventListener("click", (e) =>
+      state.detail?.url && copyWithAutoClear("Website", state.detail.url, e.currentTarget)
+    );
+    $("btn-toggle-history").addEventListener("click", () => {
+      state.showHistory = !state.showHistory;
+      renderDetail();
+    });
+    $("detail-history-list").addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-copy-hist]");
+      if (!btn || !state.detail) return;
+      const item = state.detail.history[Number(btn.dataset.copyHist)];
+      if (item) copyWithAutoClear("Altes Passwort", item.password, btn);
+    });
+
+    // Clipboard clear now
+    $("btn-clip-clear-now").addEventListener("click", async () => {
+      await invoke("clear_clipboard_now");
+      hideClipboardHud();
+      showToast("Zwischenablage geleert.", "info");
+    });
+
+    // Generator modal
+    $("btn-open-generator").addEventListener("click", async () => {
+      await refreshGenerator();
+      $("modal-generator").classList.remove("hidden");
+    });
+    $("gen-mode-switch").addEventListener("click", async (e) => {
+      const btn = e.target.closest("[data-gen-mode]");
+      if (!btn) return;
+      state.genMode = btn.dataset.genMode;
+      $("gen-mode-switch").querySelectorAll(".seg-btn").forEach((b) => {
+        b.classList.toggle("active", b.dataset.genMode === state.genMode);
+      });
+      $("gen-random-controls").classList.toggle("hidden", state.genMode !== "random");
+      $("gen-diceware-controls").classList.toggle("hidden", state.genMode !== "diceware");
+      await refreshGenerator();
+    });
+    for (const id of ["gen-length", "gen-words", "gen-lower", "gen-upper", "gen-digits", "gen-symbols"]) {
+      $(id).addEventListener("input", refreshGenerator);
+    }
+    $("btn-gen-refresh").addEventListener("click", refreshGenerator);
+    $("btn-gen-copy").addEventListener("click", (e) =>
+      copyWithAutoClear("Generiertes Passwort", state.genValue, e.currentTarget)
+    );
+
+    // Audit modal
+    $("btn-open-audit").addEventListener("click", openAuditModal);
+
+    // Settings modal
+    $("btn-open-settings").addEventListener("click", async () => {
+      await refreshStatus();
+      $("cm-error").classList.add("hidden");
+      $("rk-result").classList.add("hidden");
+      $("modal-settings").classList.remove("hidden");
+    });
+    document.querySelectorAll("[data-settings-tab]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const target = btn.dataset.settingsTab;
+        document.querySelectorAll("[data-settings-tab]").forEach((b) => {
+          b.classList.toggle("active", b.dataset.settingsTab === target);
+        });
+        for (const t of ["general", "master", "backup"]) {
+          $(`tab-${t}`).classList.toggle("hidden", t !== target);
+        }
+      });
+    });
+    $("select-autolock").addEventListener("change", async (e) => {
+      await invoke("set_auto_lock_secs", { secs: Number(e.target.value) });
+      await refreshStatus();
+      showToast("Auto-Lock-Zeit gespeichert.", "success");
+    });
+
+    // Change Master Password
+    $("form-change-master").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const errEl = $("cm-error");
+      errEl.classList.add("hidden");
+      const cur = $("cm-current").value;
+      const npw = $("cm-new").value;
+      const conf = $("cm-confirm").value;
+      if (npw !== conf) {
+        errEl.textContent = "Die neuen Passwörter stimmen nicht überein.";
+        errEl.classList.remove("hidden");
+        return;
+      }
+      try {
+        await invoke("change_master_password", { currentPassword: cur, newPassword: npw });
+        $("form-change-master").reset();
+        showToast("Master-Passwort geändert (ohne Neuverschlüsselung der Einträge).", "success");
+      } catch (err) {
+        errEl.textContent = String(err);
+        errEl.classList.remove("hidden");
+      }
+    });
+
+    // Rotate Vault Key
+    $("btn-rotate-key").addEventListener("click", async () => {
+      const pw = $("rk-pw").value;
+      if (!pw) {
+        showToast("Bitte Master-Passwort zur Bestätigung eingeben.", "error");
+        return;
+      }
+      try {
+        const res = await invoke("rotate_vault_key", { masterPassword: pw, newRecovery: true });
+        $("rk-pw").value = "";
+        await refreshStatus();
+        if (res.recovery_code) {
+          $("rk-result").textContent = `Neuer Recovery-Code (Gen #${res.key_generation}): ${res.recovery_code}`;
+          $("rk-result").classList.remove("hidden");
+        }
+        showToast(`Vault-Key rotiert (Generation #${res.key_generation}).`, "success");
+      } catch (err) {
+        showToast(String(err), "error");
+      }
+    });
+
+    // Export Encrypted Backup (Native File Dialog)
+    $("btn-export-backup").addEventListener("click", async () => {
+      const expPw = $("exp-pw").value;
+      if (!expPw) {
+        showToast("Bitte ein starkes Export-Passwort (mind. 14 Zeichen) eingeben.", "error");
+        return;
+      }
+      if (!tauriDialog) {
+        showToast("Dateidialog nicht verfügbar.", "error");
+        return;
+      }
+      const outPath = await tauriDialog.save({
+        defaultPath: "aegis-backup.aegis",
+        filters: [{ name: "Aegis Vault Backup", extensions: ["aegis"] }],
+      });
+      if (!outPath) return;
+      try {
+        const keyPath = await invoke("export_encrypted_backup", {
+          outputPath: outPath,
+          exportPassword: expPw,
+        });
+        $("exp-pw").value = "";
+        showToast(`Verschlüsseltes Backup + Key gespeichert (${keyPath}).`, "success");
+      } catch (err) {
+        showToast(String(err), "error");
+      }
+    });
+
+    // Import Bitwarden / KeePass CSV
+    $("btn-import-csv").addEventListener("click", async () => {
+      if (!tauriDialog) {
+        showToast("Dateidialog nicht verfügbar.", "error");
+        return;
+      }
+      const file = await tauriDialog.open({
+        multiple: false,
+        filters: [{ name: "CSV-Dateien", extensions: ["csv"] }],
+      });
+      if (!file || typeof file !== "string") return;
+      try {
+        const count = await invoke("import_csv_file", { inputPath: file, format: "auto" });
+        await refreshStatus();
+        await refreshEntries();
+        showToast(`${count} Einträge erfolgreich importiert & verschlüsselt.`, "success");
+      } catch (err) {
+        showToast(`Import-Fehler: ${err}`, "error");
+      }
+    });
+
+    // Close modals / drawers
+    document.querySelectorAll("[data-close-drawer]").forEach((b) => b.addEventListener("click", closeEntryDrawer));
+    $("drawer-backdrop").addEventListener("click", closeEntryDrawer);
+    document.querySelectorAll("[data-close-modal]").forEach((b) => b.addEventListener("click", closeAllModals));
+    document.querySelectorAll(".modal-overlay").forEach((ov) => {
+      ov.addEventListener("click", (e) => {
+        if (e.target === ov) closeAllModals();
+      });
+    });
+
+    // Global keyboard shortcuts & activity tracking
+    let lastTouch = 0;
+    const reportActivity = () => {
+      const now = Date.now();
+      if (state.status?.unlocked && now - lastTouch > 3000) {
+        lastTouch = now;
+        invoke("touch_activity").catch(() => {});
+      }
+    };
+    window.addEventListener("pointerdown", reportActivity, { passive: true });
+    window.addEventListener("keydown", async (e) => {
+      reportActivity();
+      if (e.key === "Escape") {
+        closeAllModals();
+        return;
+      }
+      if (!state.status?.unlocked) return;
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        $("search-input").focus();
+        $("search-input").select();
+      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "n") {
+        e.preventDefault();
+        openEntryDrawer(null);
+      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "l") {
+        e.preventDefault();
+        await invoke("lock_vault");
+        handleLockedState("Tresor per Strg+L gesperrt.");
+      }
+    });
+  }
+
+  // =========================================================================
+  // 1-Second Ticker (Auto-Lock Countdown + Live RFC 6238 TOTP)
+  // =========================================================================
+  setInterval(async () => {
+    if (!state.status?.unlocked) return;
+    try {
+      const st = await invoke("get_status");
+      state.status = st;
+      if (!st.unlocked) {
+        handleLockedState("Automatisch nach Inaktivität gesperrt.");
+        return;
+      }
+      $("auto-lock-timer").textContent = formatTimer(st.remaining_lock_secs);
+
+      if (state.detail?.has_totp) {
+        const totp = await invoke("get_totp", { id: state.detail.id });
+        if (totp) {
+          state.detail.totp = totp;
+          updateTotpWidget(totp.code, totp.remaining_secs);
+        }
+      }
+    } catch {
+      // Ignore transient errors during lock transition
+    }
+  }, 1000);
+
+  // =========================================================================
+  // Boot
+  // =========================================================================
+  async function boot() {
+    bindEvents();
+
+    if (tauriEvent) {
+      tauriEvent.listen("vault-auto-locked", () => {
+        handleLockedState("Automatisch nach Inaktivität gesperrt — Schlüssel gezeroized.");
+      });
+    }
+
+    const st = await refreshStatus();
+    if (!st.vault_exists) {
+      showView("view-create");
+      $("create-pw").focus();
+    } else if (st.unlocked) {
+      await enterUnlockedView();
+    } else {
+      showView("view-locked");
+      $("unlock-pw").focus();
+    }
+  }
+
+  window.addEventListener("DOMContentLoaded", boot);
+})();
