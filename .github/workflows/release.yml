@@ -14,7 +14,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
-      - run: cargo build --release
+      - run: cargo build --release --locked
       - run: cp target/release/aegis-vault aegis-vault-linux-x86_64
       - uses: actions/upload-artifact@v4
         with:
@@ -26,7 +26,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
-      - run: cargo build --release
+      - run: cargo build --release --locked
       - run: Copy-Item target\release\aegis-vault.exe aegis-vault-windows-x86_64.exe
       - uses: actions/upload-artifact@v4
         with:
@@ -48,8 +48,36 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          SUMS="$(cat release-assets/SHA256SUMS.txt)"
+          cat <<EOF > release-notes.md
+          ## Quick Install (Recommended)
+
+          ### Windows 11 — 1-Line PowerShell Installer (SHA-256 verified + PATH + Start Menu shortcut)
+          \`\`\`powershell
+          irm https://raw.githubusercontent.com/JelacicBan/aegis-vault/main/install.ps1 | iex
+          \`\`\`
+          Or download \`aegis-vault-windows-x86_64.exe\` below and **double-click** it — the guided first-run wizard creates your vault and opens the TUI automatically.
+
+          ### Linux (x86_64) — 1-Line Installer (SHA-256 verified)
+          \`\`\`bash
+          curl -fsSL https://raw.githubusercontent.com/JelacicBan/aegis-vault/main/install.sh | sh
+          \`\`\`
+
+          ---
+
+          ## Security Highlights
+          - **Zero-Knowledge & Offline-First:** No cloud sync, no telemetry, no network calls (optional HIBP k-Anonymity check is OFF by default and requires explicit consent).
+          - **Cryptography:** Argon2id (>= 64 MiB, >= 3 iterations, >= 4 lanes, calibrated to 0.5–1.0 s) + separate 128-bit Secret Key (HKDF-SHA256) + two-tier XChaCha20-Poly1305 (192-bit random nonces, header authenticated as AAD).
+          - **Runtime Hardening:** \`VirtualLock\`/\`mlock\`, core/crash dump suppression, 2-minute auto-lock, Windows 11 Clipboard History & Cloud Clipboard exclusion with 15s constant-time auto-clear, persistent brute-force throttling.
+
+          ## SHA-256 Checksums
+          \`\`\`text
+          ${SUMS}
+          \`\`\`
+          EOF
           gh release create "${GITHUB_REF_NAME}" \
             release-assets/aegis-vault-windows-x86_64.exe \
             release-assets/aegis-vault-linux-x86_64 \
             release-assets/SHA256SUMS.txt \
-            --generate-notes
+            --title "Aegis Vault ${GITHUB_REF_NAME} — Offline Zero-Knowledge Password Manager" \
+            --notes-file release-notes.md
