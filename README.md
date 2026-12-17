@@ -1,8 +1,8 @@
 # Aegis Vault — Local Offline-First Zero-Knowledge Password Manager
 
-**Aegis Vault** ist ein lokaler, offline-first Zero-Knowledge-Passwort-Manager in Rust für **Windows 11**, **Linux** und **macOS** mit interaktiver Terminal-UI (TUI) und Kommandozeile (CLI).
+**Aegis Vault** ist ein lokaler, offline-first Zero-Knowledge-Passwort-Manager in Rust für **Windows 11**, **Linux** und **macOS** — mit **schlanker nativer Desktop-GUI**, Terminal-UI (TUI) und CLI.
 
-- **Sofort startklar:** Einfach `aegis-vault.exe` herunterladen und doppelklicken — der integrierte Einrichtungsassistent legt den Vault an und öffnet direkt die TUI.
+- **Schöne, einfache Desktop-GUI (`aegis-vault-gui`):** Modernes dunkles Design, 1-Klick-Kopieren mit 15-s-Auto-Clear-Balken, Live-2FA/TOTP-Anzeige, integrierter Passwort- & EFF-Diceware-Generator, Offline-Audit — ganz ohne Browser/Electron und ohne schwarzes Konsolenfenster unter Windows 11.
 - **Zero-Knowledge & Offline-First:** Kein Cloud-Zwang, keine Telemetrie, keinerlei Netzwerkzugriffe im Normalbetrieb (optionaler HIBP k-Anonymity Breach-Check standardmäßig AUS).
 - **Kryptografie auf Höchststandard:** Argon2id (auf dem Gerät kalibriert, mind. 64 MiB / 3 Iterationen / 4 Lanes) + getrennt gespeicherter **128-Bit Secret Key** (HKDF-SHA256) + zweistufiges **XChaCha20-Poly1305** (192-Bit-Zufallsnonces, Header als AAD).
 - **Laufzeithärtung:** `VirtualLock`/`mlock`, Core-/Crash-Dump-Sperre, Auto-Lock (Standard 2 Min.), Windows-11-Clipboard-Schutz (kein Verlauf/Cloud-Sync, 15 s Auto-Clear), persistente Brute-Force-Bremse.
@@ -13,28 +13,28 @@ Dokumentation: [THREAT_MODEL.md](THREAT_MODEL.md) · [SECURITY.md](SECURITY.md) 
 
 ## 30-Sekunden-Schnellstart (Easy Install)
 
-### Option A: Windows 11 — 1-Zeilen-Installer (empfohlen, inkl. SHA-256-Prüfung, PATH & Startmenü)
+### Option A: Windows 11 — 1-Zeilen-Installer (empfohlen: Desktop-GUI + CLI, SHA-256-geprüft)
 In **PowerShell** einfügen:
 ```powershell
 irm https://raw.githubusercontent.com/JelacicBan/aegis-vault/main/install.ps1 | iex
 ```
-Danach einfach **„Aegis Vault“ im Startmenü** anklicken oder `aegis-vault` im Terminal eintippen!
+Danach einfach **„Aegis Vault“ auf dem Desktop oder im Startmenü** anklicken! (Für Power-User steht zusätzlich `aegis-vault` im Terminal bereit — beide teilen denselben verschlüsselten Vault.)
 
 ### Option B: Windows 11 — Direkt-Download (Portable `.exe`, ohne Installation)
-1. Lade `aegis-vault-windows-x86_64.exe` aus den [GitHub Releases](https://github.com/JelacicBan/aegis-vault/releases/latest) herunter (oder nutze `dist/aegis-vault.exe` aus diesem Repository).
-2. **Doppelklick** auf die `.exe` — beim ersten Start führt dich der Assistent durch die Erstellung (inkl. optionaler 6-Wort-EFF-Diceware-Passphrase), danach öffnet sich direkt die TUI!
+1. Lade `aegis-vault-gui-windows-x86_64.exe` aus den [GitHub Releases](https://github.com/JelacicBan/aegis-vault/releases/latest) herunter.
+2. **Doppelklick** auf die `.exe` — beim ersten Start führt dich das Fenster in 2 Schritten durch die Einrichtung, danach bist du direkt im Vault!
 
-### Option C: Linux (x86_64) — 1-Zeilen-Installer (inkl. SHA-256-Prüfung)
+### Option C: Linux (x86_64) — 1-Zeilen-Installer (Desktop-GUI + CLI, SHA-256-geprüft)
 ```bash
 curl -fsSL https://raw.githubusercontent.com/JelacicBan/aegis-vault/main/install.sh | sh
-aegis-vault
+aegis-vault-gui
 ```
 
 ### Option D: Selbst aus dem Quellcode bauen
 ```bash
 git clone https://github.com/JelacicBan/aegis-vault.git
 cd aegis-vault
-cargo build --release
+cargo build --release --workspace
 ```
 
 ---

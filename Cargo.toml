@@ -4,11 +4,12 @@ members = [
     "crates/vault-os",
     "crates/vault-core",
     "crates/vault-cli",
+    "crates/vault-gui",
 ]
 exclude = ["fuzz"]
 
 [workspace.package]
-version = "0.1.0"
+version = "0.2.0"
 edition = "2021"
 license = "MIT OR Apache-2.0"
 authors = ["Aegis Vault Security Engineering"]

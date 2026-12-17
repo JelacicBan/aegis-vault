@@ -14,24 +14,32 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
-      - run: cargo build --release --locked
-      - run: cp target/release/aegis-vault aegis-vault-linux-x86_64
+      - run: cargo build --release --locked --workspace
+      - run: |
+          cp target/release/aegis-vault aegis-vault-linux-x86_64
+          cp target/release/aegis-vault-gui aegis-vault-gui-linux-x86_64
       - uses: actions/upload-artifact@v4
         with:
-          name: aegis-vault-linux-x86_64
-          path: aegis-vault-linux-x86_64
+          name: linux-binaries
+          path: |
+            aegis-vault-linux-x86_64
+            aegis-vault-gui-linux-x86_64
 
   build-windows:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
-      - run: cargo build --release --locked
-      - run: Copy-Item target\release\aegis-vault.exe aegis-vault-windows-x86_64.exe
+      - run: cargo build --release --locked --workspace
+      - run: |
+          Copy-Item target\release\aegis-vault.exe aegis-vault-windows-x86_64.exe
+          Copy-Item target\release\aegis-vault-gui.exe aegis-vault-gui-windows-x86_64.exe
       - uses: actions/upload-artifact@v4
         with:
-          name: aegis-vault-windows-x86_64.exe
-          path: aegis-vault-windows-x86_64.exe
+          name: windows-binaries
+          path: |
+            aegis-vault-windows-x86_64.exe
+            aegis-vault-gui-windows-x86_64.exe
 
   publish:
     needs: [build-linux, build-windows]
@@ -43,20 +51,26 @@ jobs:
           merge-multiple: true
       - name: Generate SHA256SUMS.txt
         working-directory: release-assets
-        run: sha256sum aegis-vault-windows-x86_64.exe aegis-vault-linux-x86_64 > SHA256SUMS.txt
+        run: |
+          sha256sum \
+            aegis-vault-gui-windows-x86_64.exe \
+            aegis-vault-windows-x86_64.exe \
+            aegis-vault-gui-linux-x86_64 \
+            aegis-vault-linux-x86_64 \
+            > SHA256SUMS.txt
       - name: Create GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           SUMS="$(cat release-assets/SHA256SUMS.txt)"
           cat <<EOF > release-notes.md
-          ## Quick Install (Recommended)
+          ## Quick Install (Desktop GUI + CLI)
 
-          ### Windows 11 — 1-Line PowerShell Installer (SHA-256 verified + PATH + Start Menu shortcut)
+          ### Windows 11 — 1-Line PowerShell Installer (SHA-256 verified + Desktop & Start Menu shortcuts)
           \`\`\`powershell
           irm https://raw.githubusercontent.com/JelacicBan/aegis-vault/main/install.ps1 | iex
           \`\`\`
-          Or download \`aegis-vault-windows-x86_64.exe\` below and **double-click** it — the guided first-run wizard creates your vault and opens the TUI automatically.
+          Or download \`aegis-vault-gui-windows-x86_64.exe\` below and **double-click** it — a clean native dark Desktop GUI opens with zero terminal window required!
 
           ### Linux (x86_64) — 1-Line Installer (SHA-256 verified)
           \`\`\`bash
@@ -65,10 +79,10 @@ jobs:
 
           ---
 
-          ## Security Highlights
-          - **Zero-Knowledge & Offline-First:** No cloud sync, no telemetry, no network calls (optional HIBP k-Anonymity check is OFF by default and requires explicit consent).
-          - **Cryptography:** Argon2id (>= 64 MiB, >= 3 iterations, >= 4 lanes, calibrated to 0.5–1.0 s) + separate 128-bit Secret Key (HKDF-SHA256) + two-tier XChaCha20-Poly1305 (192-bit random nonces, header authenticated as AAD).
-          - **Runtime Hardening:** \`VirtualLock\`/\`mlock\`, core/crash dump suppression, 2-minute auto-lock, Windows 11 Clipboard History & Cloud Clipboard exclusion with 15s constant-time auto-clear, persistent brute-force throttling.
+          ## What's Included
+          - **Native Desktop GUI (\`aegis-vault-gui\`):** Minimal dark-mode UI built in pure Rust (\`eframe\`/\`egui\`, zero WebView/Electron, \`#![forbid(unsafe_code)]\`), 1-click Copy with 15s auto-clear progress bar, live 2FA/TOTP countdown, built-in CSPRNG & EFF-Diceware generator, offline password audit, and automatic 2-minute lock.
+          - **CLI & TUI (\`aegis-vault\`):** Full command-line and terminal interface sharing the exact same encrypted vault.
+          - **Zero-Knowledge Cryptography:** Argon2id (calibrated, >= 64 MiB / 3 iter / 4 lanes) + 128-bit Secret Key (HKDF-SHA256) + XChaCha20-Poly1305 (192-bit nonces, AAD), \`VirtualLock\`/\`mlock\`, Windows 11 Clipboard History & Cloud Clipboard exclusion.
 
           ## SHA-256 Checksums
           \`\`\`text
@@ -77,8 +91,10 @@ jobs:
           EOF
           gh release create "${GITHUB_REF_NAME}" \
             -R "${GITHUB_REPOSITORY}" \
+            release-assets/aegis-vault-gui-windows-x86_64.exe \
             release-assets/aegis-vault-windows-x86_64.exe \
+            release-assets/aegis-vault-gui-linux-x86_64 \
             release-assets/aegis-vault-linux-x86_64 \
             release-assets/SHA256SUMS.txt \
-            --title "Aegis Vault ${GITHUB_REF_NAME} — Offline Zero-Knowledge Password Manager" \
+            --title "Aegis Vault ${GITHUB_REF_NAME} — Native Desktop GUI + CLI" \
             --notes-file release-notes.md

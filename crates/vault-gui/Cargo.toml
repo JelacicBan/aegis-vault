@@ -1,0 +1,27 @@
+[package]
+name = "vault-gui"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+publish = false
+description = "Clean, offline-first native desktop GUI for Aegis Vault (eframe/egui)"
+
+[[bin]]
+name = "aegis-vault-gui"
+path = "src/main.rs"
+
+[lints]
+workspace = true
+
+[dependencies]
+eframe = { version = "0.31", default-features = false, features = [
+    "default_fonts",
+    "glow",
+    "wayland",
+    "x11",
+] }
+vault-core = { path = "../vault-core" }
+vault-os = { path = "../vault-os" }
+zeroize = { version = "1.8", features = ["derive"] }
+zxcvbn = "3.1"

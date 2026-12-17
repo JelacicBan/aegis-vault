@@ -47,6 +47,13 @@ Jede direkte Abhängigkeit im Workspace ist bewusst gewählt, aktiv gewartet, un
 | `serde_json` | Strukturierte Ausgabe beim explizit doppelt bestätigten Klartext-Export. |
 | `secrecy`, `zeroize`, `subtle`, `thiserror` | Durchgängige Secret-Hygiene auch in der UI/CLI-Schicht. |
 
+## `vault-gui` (`#![forbid(unsafe_code)]`)
+
+| Crate | Zweck & Sicherheitsbegründung |
+|---|---|
+| `eframe` *(nur `glow`, `default_fonts`, `x11`, `wayland`, ohne `persistence`)* | Reine Rust-Desktop-GUI ohne Browser-/WebView-/JavaScript-Angriffsfläche; teilt denselben Vault und dieselben `vault-core`/`vault-os`-Sicherheitsprimitive. |
+| `zxcvbn`, `zeroize` | Live-Passwortstärkebalken bei der Ersteinrichtung und deterministisches Löschen aller Eingabepuffer. |
+
 ## Entwicklungs- & Test-Abhängigkeiten (`dev-dependencies` / `fuzz`)
 
 | Crate | Zweck |
