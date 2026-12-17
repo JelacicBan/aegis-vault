@@ -1,0 +1,34 @@
+[package]
+name = "vault-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+publish = false
+description = "Zero-unsafe cryptography, binary vault format, data model, generator, TOTP, audit, and atomic persistence"
+
+[lints]
+workspace = true
+
+[dependencies]
+argon2 = "0.5"
+chacha20poly1305 = { version = "0.10", features = ["std"] }
+csv = "1.3"
+data-encoding = "2.6"
+getrandom = "0.2"
+hkdf = "0.12"
+postcard = { version = "1.1", features = ["use-std"] }
+secrecy = "0.10"
+serde = { version = "1.0", features = ["derive"] }
+sha1 = "0.10"
+sha2 = "0.10"
+subtle = "2.6"
+thiserror = "2.0"
+totp-rs = { version = "5.7", default-features = false }
+vault-os = { path = "../vault-os" }
+zeroize = { version = "1.8", features = ["derive"] }
+zxcvbn = "3.1"
+
+[dev-dependencies]
+proptest = "1.6"
+tempfile = "3.15"

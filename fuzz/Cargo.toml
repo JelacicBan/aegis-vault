@@ -1,0 +1,19 @@
+[package]
+name = "aegis-vault-fuzz"
+version = "0.0.0"
+publish = false
+edition = "2021"
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+vault-core = { path = "../crates/vault-core" }
+
+[[bin]]
+name = "vault_parser"
+path = "fuzz_targets/vault_parser.rs"
+test = false
+doc = false
+bench = false

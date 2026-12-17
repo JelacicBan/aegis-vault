@@ -1,0 +1,44 @@
+[graph]
+all-features = false
+no-default-features = false
+targets = [
+    { triple = "x86_64-unknown-linux-gnu" },
+    { triple = "x86_64-pc-windows-gnu" },
+    { triple = "x86_64-pc-windows-msvc" },
+]
+
+[advisories]
+version = 2
+ignore = []
+
+[licenses]
+version = 2
+allow = [
+    "MIT",
+    "Apache-2.0",
+    "BSD-3-Clause",
+    "ISC",
+    "Unicode-3.0",
+    "Zlib",
+]
+confidence-threshold = 0.8
+
+[bans]
+multiple-versions = "warn"
+wildcards = "deny"
+allow-wildcard-paths = true
+highlight = "all"
+deny = [
+    # Disallow legacy / broken cryptographic primitives
+    { name = "md-5", reason = "MD5 is cryptographically broken" },
+    { name = "md5", reason = "MD5 is cryptographically broken" },
+    { name = "openssl", reason = "Use pure-Rust rustls instead of OpenSSL" },
+    { name = "openssl-sys", reason = "Use pure-Rust rustls instead of OpenSSL" },
+    { name = "native-tls", reason = "Use rustls with explicit TLS configuration" },
+]
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]
+allow-git = []

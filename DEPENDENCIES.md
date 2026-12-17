@@ -1,0 +1,56 @@
+# Dependencies — Aegis Vault
+
+Jede direkte Abhängigkeit im Workspace ist bewusst gewählt, aktiv gewartet, unter permissiver Open-Source-Lizenz veröffentlicht und wird über `cargo audit` und `cargo deny check` laufend geprüft.
+
+---
+
+## `vault-os` (Plattformspezifische Sicherheitsprimitive)
+
+| Crate | Zweck & Sicherheitsbegründung |
+|---|---|
+| `libc` *(Unix)* | Aufrufe von `mlock`/`munlock`, `setrlimit(RLIMIT_CORE, 0)` und Linux `prctl(PR_SET_DUMPABLE, 0)`. |
+| `windows-sys` *(Windows)* | Offizielle Microsoft-Win32-Bindings ohne C-Wrapper für `VirtualLock`/`VirtualUnlock`, `SetErrorMode`/`WerSetFlags`, Owner-Only-DACL (`SetNamedSecurityInfoW`), `MoveFileExW` (`MOVEFILE_WRITE_THROUGH`) und privates Windows-Clipboard (`ExcludeClipboardContentFromMonitorProcessing`, `CanIncludeInClipboardHistory`, `CanUploadToCloudClipboard`). |
+| `zeroize` | Deterministisches Überschreiben sensibler Speicherbereiche mittels `write_volatile` und Compiler-Barriere vor dem Freigeben/Entsperren. |
+| `subtle` | Konstantzeit-Vergleiche (`ConstantTimeEq`) zur Prüfung, ob die Zwischenablage vor dem Auto-Clear noch unseren kopierten Wert enthält. |
+| `thiserror` | Strukturierte, fehlertypisierte Error-Enums ohne Preisgabe sensibler Daten. |
+
+## `vault-core` (`#![forbid(unsafe_code)]`)
+
+| Crate | Zweck & Sicherheitsbegründung |
+|---|---|
+| `argon2` | Etablierte RustCrypto-Implementierung von Argon2id (RFC 9106) für speicherharte Schlüsselableitung. |
+| `chacha20poly1305` | Etablierte RustCrypto-Implementierung von XChaCha20-Poly1305 (AEAD mit 192-Bit-Nonces). |
+| `hkdf` | Etablierte RustCrypto-Implementierung von HKDF (RFC 5869) zur Kombination von Argon2id-Ausgabe und 128-Bit Secret Key sowie Recovery-KEK-Ableitung. |
+| `sha2` | SHA-256 für HKDF-SHA256 und kurzlebige, zufallsgeschlüsselte Duplikat-Prüfung im Passwort-Audit. |
+| `sha1` | **Ausschließlich** für das HIBP-k-Anonymity-Protokoll (nur 5 Hex-Zeichen Präfix verlassen nach expliziter Zustimmung das Gerät). Niemals für Verschlüsselung oder Integrität. |
+| `getrandom` | Direkter Zugriff auf den CSPRNG des Betriebssystems (`BCryptGenRandom` / `getrandom(2)` / `getentropy`). |
+| `secrecy` | `SecretBox<T>` verhindert `Debug`, `Display` und `Clone` auf geheimen Strings/Puffern und zeroized beim Drop. |
+| `zeroize` | `Zeroizing`, `Zeroize`, `ZeroizeOnDrop` für Schlüssel, Einträge, Verlauf und Zwischenpuffer. |
+| `subtle` | Konstantzeit-Vergleiche für Passwörter, Schlüssel und HIBP-Suffixe. |
+| `serde` | Typsichere Datenmodell-Serialisierung (ohne dynamische Typen). |
+| `postcard` | Kompaktes, deterministisches binäres Serialisierungsformat ohne Self-Describing-Angriffsfläche, robust unter Fuzzing. |
+| `data-encoding` | Strenge RFC-4648-Base32- und Hex-Kodierung/Dekodierung für Secret Key, Recovery-Code, TOTP-Secrets und IDs. |
+| `totp-rs` | Standardkonforme RFC-6238-TOTP-Implementierung (ohne überflüssige Default-Features). |
+| `zxcvbn` | Realistische Passwort-Entropie- und Musterbewertung für Master-Passwort-Zwang (Score 4/4, >= 14 Zeichen) und Audit. |
+| `csv` | RFC-4180-CSV-Parser für den Import aus Bitwarden und KeePass. |
+| `thiserror` | Strukturierte Fehlerbehandlung ohne Secret-Leaks. |
+
+## `vault-cli` (`#![forbid(unsafe_code)]`)
+
+| Crate | Zweck & Sicherheitsbegründung |
+|---|---|
+| `clap` | Deklarativer CLI-Parser (`derive`) für alle Unterbefehle. |
+| `ratatui` | Tastaturgesteuerte Terminal-UI ohne Grafik-/Browser-Angriffsfläche. |
+| `crossterm` | Plattformübergreifende Terminalsteuerung (Windows 11 Console, Linux, macOS). |
+| `rpassword` | Sichere Passworteingabe im Terminal ohne Echo auf Windows, Linux und macOS. |
+| `ureq` *(Feature `rustls`, kein OpenSSL)* | Minimaler, synchroner HTTPS-Client **ausschließlich** für den standardmäßig deaktivierten HIBP-k-Anonymity-Check mit reinem Rust-TLS (`rustls`). |
+| `serde_json` | Strukturierte Ausgabe beim explizit doppelt bestätigten Klartext-Export. |
+| `secrecy`, `zeroize`, `subtle`, `thiserror` | Durchgängige Secret-Hygiene auch in der UI/CLI-Schicht. |
+
+## Entwicklungs- & Test-Abhängigkeiten (`dev-dependencies` / `fuzz`)
+
+| Crate | Zweck |
+|---|---|
+| `proptest` | Property-Based-Testing für Vault-Serialisierung, Parser-Robustheit und Passwort-Generator. |
+| `tempfile` | Isolierte temporäre Verzeichnisse für Atomaritäts- und Ende-zu-Ende-Tests. |
+| `libfuzzer-sys` *(nur `fuzz/`)* | Coverage-geführtes Fuzzing (`cargo-fuzz`) des binären Vault-Parsers. |

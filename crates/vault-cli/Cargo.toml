@@ -1,0 +1,33 @@
+[package]
+name = "vault-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+publish = false
+description = "CLI and TUI for Aegis Vault offline-first zero-knowledge password manager"
+
+[[bin]]
+name = "aegis-vault"
+path = "src/main.rs"
+
+[lints]
+workspace = true
+
+[dependencies]
+clap = { version = "4.5", features = ["derive", "env"] }
+crossterm = "0.28"
+ratatui = "0.29"
+rpassword = "7.3"
+secrecy = "0.10"
+serde_json = "1.0"
+subtle = "2.6"
+thiserror = "2.0"
+ureq = { version = "3.0", default-features = false, features = ["rustls-no-provider"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+vault-core = { path = "../vault-core" }
+vault-os = { path = "../vault-os" }
+zeroize = { version = "1.8", features = ["derive"] }
+
+[dev-dependencies]
+tempfile = "3.15"
