@@ -16,6 +16,7 @@ pub mod model;
 pub mod secrets;
 pub mod storage;
 pub mod totp;
+pub mod usb_key;
 pub mod vault;
 
 pub use audit::{audit_vault, hibp_sha1_prefix_suffix, AuditReport, DuplicateGroup, OldEntryFinding, WeakEntryFinding};
@@ -27,8 +28,9 @@ pub use crypto::{
 };
 pub use error::VaultError;
 pub use format::{
-    RecoverySlot, VaultFile, VaultHeader, MAX_HEADER_BYTES, MAX_PAYLOAD_BYTES,
-    MIN_CIPHERTEXT_BYTES, VAULT_MAGIC, VAULT_VERSION,
+    random_chaff_ciphertext, RecoverySlot, SecondaryKeySlot, VaultFile, VaultHeader,
+    DEFAULT_CHAFF_CIPHERTEXT_BYTES, MAX_HEADER_BYTES, MAX_PAYLOAD_BYTES, MIN_CIPHERTEXT_BYTES,
+    PAYLOAD_BUCKET_BYTES, VAULT_MAGIC, VAULT_VERSION, VAULT_VERSION_V1,
 };
 pub use generator::{generate_diceware_passphrase, generate_password, GeneratorOptions};
 pub use import_export::{import_csv, CsvImportFormat, PlaintextExportEntry};
@@ -42,4 +44,11 @@ pub use storage::{
     save_vault_atomic, BruteForceGuard,
 };
 pub use totp::{generate_totp_code, validate_totp_secret};
-pub use vault::UnlockedVault;
+pub use usb_key::{
+    create_portable_usb, detect_portable_mode, is_usb_key_still_present, load_usb_binding,
+    read_usb_key_file, remove_usb_binding, save_usb_binding, scan_for_matching_usb_key,
+    usb_binding_path_for, vault_id_to_hex, write_usb_key, DetectedUsbKey, PortablePaths,
+    UsbBindingConfig, UsbKeyRole, PORTABLE_DIR_NAME, PORTABLE_MARKER_NAME, USB_KEY_DIR_NAME,
+    USB_KEY_FILE_NAME,
+};
+pub use vault::{UnlockedVault, VaultMode};

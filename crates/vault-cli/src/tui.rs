@@ -202,7 +202,11 @@ impl<'a> TuiApp<'a> {
             }
         };
 
-        let secret_key = if let Some(kf) = self.key_file.filter(|p| p.exists()) {
+        let secret_key = if let Some((_usb_meta, usb_sk)) =
+            vault_core::scan_for_matching_usb_key(&vault_file.header.vault_id)
+        {
+            usb_sk
+        } else if let Some(kf) = self.key_file.filter(|p| p.exists()) {
             match load_secret_key_file(kf) {
                 Ok(k) => k,
                 Err(e) => {

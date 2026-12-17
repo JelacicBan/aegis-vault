@@ -2,7 +2,14 @@
 
 **Aegis Vault** ist ein lokaler, offline-first Zero-Knowledge-Passwort-Manager in Rust für **Windows 11**, **Linux** und **macOS** — mit **schlanker nativer Desktop-GUI**, Terminal-UI (TUI) und CLI.
 
-- **Kommerzielle Obsidian Desktop-GUI (`aegis-vault-gui`):** Gebaut mit **Tauri v2** (natives Windows-11-WebView2, null `node_modules`, strikte Offline-CSP `connect-src 'none'`, eigenes Aegis-App-Icon, kein Konsolenfenster). 3-Spalten-Workspace im Obsidian-Design mit farbcodierter Passwort-Anzeige, animiertem 2FA/TOTP-Countdown-Ring, 1-Klick-Kopieren mit schwebendem 15-s-Auto-Clear-Balken, Slide-Over-Editor, Passwort- & EFF-Diceware-Generator, Security-Score-Dashboard sowie In-App-Backup, CSV-Import und Master-Passwort-/Key-Rotation.
+- **Kommerzielle Obsidian Desktop-GUI (`aegis-vault-gui`):** Gebaut mit **Tauri v2** (natives Windows-11-WebView2, null `node_modules`, strikte Offline-CSP `connect-src 'none'`, eigenes Aegis-App-Icon, kein Konsolenfenster). 3-Spalten-Workspace im Obsidian-Design mit farbcodierter Passwort-Anzeige, animiertem 2FA/TOTP-Countdown-Ring, 1-Klick-Kopieren mit schwebendem 15-s-Auto-Clear-Balken, Slide-Over-Editor, Passwort- & EFF-Diceware-Generator, Security-Score-Dashboard sowie In-App-Backup & CSV-Import.
+- **Standard-Modus + Top-Secret USB Suite (neu in `v0.4.0`):**
+  - **Standard-Modus (Default):** Einfach lokal mit Master-Passwort entsperren — null Hürden im Alltag.
+  - **USB-Hardware-Key (2FA) & Backup-Stick:** Beliebiger USB-Stick als physischer Entsperr-Schlüssel (`AEGIS-KEY/aegis.key`) inkl. 1-Klick-Backup-Stick-Klonen und sicherem Entfernen des lokalen PC-Keys.
+  - **Dead-Man's Switch (< 1 s):** USB-Stick abziehen = sofortiges Sperren, RAM-`zeroize` & Clipboard-Löschung.
+  - **Portable Top-Secret-USB („Vault to Go“):** 1-Klick Zero-Footprint-USB-Stick (`AegisVault.exe` + Vault auf dem Stick, keine Spuren in `%APPDATA%`, ephemerer WebView2-Cache).
+  - **Windows Privacy Shield:** Native `WDA_EXCLUDEFROMCAPTURE`-API blockiert Screenshots, Snipping Tool, OBS & Screen-Share.
+  - **Tarn-Tresor (Duress-Passwort):** Zweites Notfall-Passwort öffnet einen glaubwürdigen Köder-Tresor; `VaultFormat v2` nutzt zwei kryptografisch ununterscheidbare Slots + 8-KiB-Padding (100 % rückwärtskompatibel mit `v1`-Vaults).
 - **Zero-Knowledge & Offline-First:** Kein Cloud-Zwang, keine Telemetrie, keinerlei Netzwerkzugriffe im Normalbetrieb (optionaler HIBP k-Anonymity Breach-Check standardmäßig AUS).
 - **Kryptografie auf Höchststandard:** Argon2id (auf dem Gerät kalibriert, mind. 64 MiB / 3 Iterationen / 4 Lanes) + getrennt gespeicherter **128-Bit Secret Key** (HKDF-SHA256) + zweistufiges **XChaCha20-Poly1305** (192-Bit-Zufallsnonces, Header als AAD).
 - **Laufzeithärtung:** `VirtualLock`/`mlock`, Core-/Crash-Dump-Sperre, Auto-Lock (Standard 2 Min.), Windows-11-Clipboard-Schutz (kein Verlauf/Cloud-Sync, 15 s Auto-Clear), persistente Brute-Force-Bremse.

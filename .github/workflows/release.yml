@@ -84,8 +84,13 @@ jobs:
           ---
 
           ## What's New in ${GITHUB_REF_NAME}
-          - **Commercial-Grade Obsidian Desktop UI (Tauri v2 + native Windows 11 WebView2):** 3-column master-detail layout, bespoke Aegis Shield app icon, 1Password-style color-coded password syntax highlighting, animated circular 2FA/TOTP countdown ring, 4-segment live strength meter, printable Emergency Recovery Kit card, slide-over Add/Edit drawer, interactive Audit Security Score dashboard, in-app Master Password change / Vault Key rotation / Encrypted Backup export / Bitwarden & KeePass CSV import.
-          - **Zero compromises on security:** Strict offline CSP (\`connect-src 'none'\`), zero npm dependencies, zero telemetry, \`#![forbid(unsafe_code)]\` in Rust backend, Argon2id + 128-bit Secret Key (HKDF-SHA256) + XChaCha20-Poly1305, \`VirtualLock\`/\`mlock\`, and Windows 11 Clipboard History & Cloud Clipboard exclusion with 15s auto-clear HUD.
+          - **Standard Mode + Top-Secret USB & Privacy Suite:**
+            - **USB Hardware Unlock Key (2FA) & Backup Stick Cloning:** Turn any USB flash drive into a physical 128-bit hardware key (\`AEGIS-KEY/aegis.key\`) with mandatory read-back verification, optional secure removal of local \`vault.key\`, and 1-click Backup USB Key cloning.
+            - **Dead-Man's Switch (< 1 second):** Unplugging the active USB key or portable stick instantly locks the vault, zeroizes all keys in RAM, and clears the clipboard.
+            - **Portable Top-Secret USB ("Vault to Go", Zero-Footprint):** 1-click creation of a self-contained USB folder (\`AegisVault.exe\` + encrypted vault + \`aegis-portable.marker\`) that never touches \`%APPDATA%\` and cleans up its ephemeral WebView2 directory on exit.
+            - **Windows 11 Privacy Shield (Anti-Screenshot):** Native \`SetWindowDisplayAffinity (WDA_EXCLUDEFROMCAPTURE)\` blocks Snipping Tool, OBS, Discord/Teams screen-share, and screen-capture spyware (live toggleable).
+            - **Tarn-Tresor (Duress Vault / Plausible Deniability):** Secondary emergency password opens a convincing decoy vault with identical UI; new \`VaultFormat v2\` uses dual indistinguishable slots + 8 KiB padding with 100% backward compatibility for existing \`v1\` vaults.
+          - **Commercial Obsidian Desktop UI (Tauri v2 + native Windows 11 WebView2):** Zero npm dependencies, strict offline CSP (\`connect-src 'none'\`), zero telemetry, \`#![forbid(unsafe_code)]\` in Rust backend.
 
           ## SHA-256 Checksums
           \`\`\`text
@@ -99,5 +104,5 @@ jobs:
             release-assets/aegis-vault-gui-linux-x86_64 \
             release-assets/aegis-vault-linux-x86_64 \
             release-assets/SHA256SUMS.txt \
-            --title "Aegis Vault ${GITHUB_REF_NAME} — Obsidian Desktop UI + CLI" \
+            --title "Aegis Vault ${GITHUB_REF_NAME} — Standard + Top-Secret USB Suite" \
             --notes-file release-notes.md

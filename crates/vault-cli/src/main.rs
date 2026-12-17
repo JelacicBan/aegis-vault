@@ -253,6 +253,11 @@ enum Commands {
 }
 
 fn default_vault_path() -> PathBuf {
+    if let Ok(exe) = std::env::current_exe() {
+        if let Some(portable) = vault_core::detect_portable_mode(&exe) {
+            return portable.vault_path;
+        }
+    }
     if let Ok(appdata) = std::env::var("APPDATA") {
         return PathBuf::from(appdata)
             .join("aegis-vault")

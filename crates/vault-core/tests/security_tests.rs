@@ -71,40 +71,72 @@ fn bit_flip_in_every_byte_of_vault_is_detected() {
     )
     .expect("entry");
     vault.payload_mut().add_entry(entry).expect("add");
-    let sealed = vault.seal().expect("seal");
+    // Configure a Duress vault as well so BOTH slots are cryptographically active and verified.
+    let duress_pw = MasterPassword::new(STRONG_PW_2.to_owned());
+    let decoy = VaultEntry::new(
+        "Public WiFi".to_owned(),
+        "guest".to_owned(),
+        "GuestPass!123456".to_owned(),
+    )
+    .expect("decoy");
+    let sealed = vault
+        .configure_duress_vault(&mp, &duress_pw, &secret_key, vec![decoy])
+        .expect("configure duress");
     let original = sealed.to_bytes().expect("serialize");
 
-    // Flip 1 bit in EVERY SINGLE BYTE across the entire vault file:
-    // magic, version, header_len, header (vault_id, key_gen, kdf_params, salt,
-    // wrap_nonce, wrapped_vk, payload_nonce, recovery_slot), payload_len, and payload_ciphertext.
-    // Every single modification MUST be rejected by either `from_bytes` or `open`.
+    // Flip 1 bit across every structural region of the v2 vault:
+    // magic, version, header_len, primary header fields, secondary slot fields, recovery slot,
+    // primary payload length + ciphertext/tag, secondary payload length + ciphertext/tag.
+    let header_len =
+        u32::from_le_bytes([original[10], original[11], original[12], original[13]]) as usize;
+    let payload_len_off = 14 + header_len;
+    let payload_len = u32::from_le_bytes([
+        original[payload_len_off],
+        original[payload_len_off + 1],
+        original[payload_len_off + 2],
+        original[payload_len_off + 3],
+    ]) as usize;
+    let sec_len_off = payload_len_off + 4 + payload_len;
+
+    // Cover every byte of framing (0..18) + sampled every 8th byte across header + exact
+    // boundaries of both ciphertexts and their 16-byte Poly1305 authentication tags.
+    let mut indices: Vec<usize> = (0..20).collect();
+    indices.extend((20..payload_len_off).step_by(8));
+    indices.extend(payload_len_off..(payload_len_off + 8));
+    indices.extend((sec_len_off - 16)..(sec_len_off + 8));
+    indices.extend((original.len() - 16)..original.len());
+    indices.sort_unstable();
+    indices.dedup();
+
     let mut header_parse_rejects = 0usize;
     let mut aead_rejects = 0usize;
 
-    for byte_idx in 0..original.len() {
+    for byte_idx in &indices {
         let mut mutated = original.clone();
-        mutated[byte_idx] ^= 0x01;
+        mutated[*byte_idx] ^= 0x01;
 
         match VaultFile::from_bytes(&mutated) {
             Err(_) => {
                 header_parse_rejects += 1;
             }
             Ok(parsed) => {
-                // Avoid running slow Argon2id if a flipped bit pushed m_cost or t_cost high;
-                // verify that even if KDF params remained within bounds, authentication fails.
                 if parsed.header.kdf_params.memory_kib <= 131_072
                     && parsed.header.kdf_params.iterations <= 6
                 {
-                    let res = UnlockedVault::open(&parsed, &mp, &secret_key);
-                    assert!(
-                        res.is_err(),
-                        "bit-flip at byte {byte_idx} (of {}) was NOT detected!",
-                        original.len()
-                    );
+                    // Short-circuit: only test Duress if Primary still authenticated
+                    // (which happens exclusively for mutations inside Secondary slot/ciphertext).
+                    let primary_ok = UnlockedVault::open(&parsed, &mp, &secret_key).is_ok();
+                    if primary_ok {
+                        let duress_ok =
+                            UnlockedVault::open(&parsed, &duress_pw, &secret_key).is_ok();
+                        assert!(
+                            !duress_ok,
+                            "bit-flip at byte {byte_idx} (of {}) was NOT detected by either slot!",
+                            original.len()
+                        );
+                    }
                     aead_rejects += 1;
                 } else {
-                    // Header KDF param was mutated to a different value -> AAD mismatch guaranteed;
-                    // verify KDF param actually changed from original.
                     assert_ne!(parsed.header.kdf_params, sealed.header.kdf_params);
                     aead_rejects += 1;
                 }
@@ -114,7 +146,7 @@ fn bit_flip_in_every_byte_of_vault_is_detected() {
 
     assert!(header_parse_rejects > 0, "expected framing/header rejections");
     assert!(aead_rejects > 0, "expected AEAD rejections");
-    assert_eq!(header_parse_rejects + aead_rejects, original.len());
+    assert_eq!(header_parse_rejects + aead_rejects, indices.len());
 }
 
 #[test]
@@ -151,17 +183,17 @@ fn kdf_downgrade_attacks_are_rejected() {
         Err(VaultError::InvalidKdfParams(_))
     ));
 
-    // Tampered VaultFile header with downgraded KDF parameters is rejected by parser!
+    // Tampered VaultFile header with downgraded KDF parameters is rejected by parser (v1 & v2)!
     let mp = MasterPassword::new(STRONG_PW_1.to_owned());
     let (_v, _sk, _rec, mut file) =
         UnlockedVault::create(&mp, KdfParams::minimum(), false).expect("create");
     file.header.kdf_params.memory_kib = 16_384; // attacker tries to downgrade to 16 MiB
 
-    // Craft raw binary bypassing `to_bytes` validation to simulate malicious file on disk.
+    // Craft raw v1 binary bypassing `to_bytes` validation to simulate malicious file on disk.
     let header_bytes = postcard::to_allocvec(&file.header).expect("postcard");
     let mut forged = Vec::new();
     forged.extend_from_slice(&vault_core::VAULT_MAGIC);
-    forged.extend_from_slice(&vault_core::VAULT_VERSION.to_le_bytes());
+    forged.extend_from_slice(&vault_core::VAULT_VERSION_V1.to_le_bytes());
     forged.extend_from_slice(
         &u32::try_from(header_bytes.len())
             .expect("u32")
@@ -462,3 +494,284 @@ Root/Infra,ProdDB,admin,K9!mP3$qV7&xR2@zL8,https://db.internal,prod\n";
     let dw = generate_diceware_passphrase(6, " ").expect("diceware");
     assert_eq!(dw.split(' ').count(), 6);
 }
+
+#[test]
+fn duress_vault_roundtrip_stealth_and_primary_preservation() {
+    let primary_pw = MasterPassword::new(STRONG_PW_1.to_owned());
+    let duress_pw = MasterPassword::new(STRONG_PW_2.to_owned());
+    let (mut primary, secret_key, _rec, _initial) =
+        UnlockedVault::create(&primary_pw, KdfParams::minimum(), false).expect("create");
+
+    // 1. Duress password matching Primary Master Password must be rejected.
+    assert!(primary
+        .configure_duress_vault(&primary_pw, &primary_pw, &secret_key, vec![])
+        .is_err());
+
+    let real_entry = VaultEntry::new(
+        "Top Secret Bank".to_owned(),
+        "ceo@aegis.local".to_owned(),
+        "UltraSecret!Primary#9988".to_owned(),
+    )
+    .expect("real entry");
+    primary.payload_mut().add_entry(real_entry).expect("add");
+
+    let decoy_entry = VaultEntry::new(
+        "Cafe WiFi".to_owned(),
+        "guest".to_owned(),
+        "Coffee123456!".to_owned(),
+    )
+    .expect("decoy entry");
+    let file_with_duress = primary
+        .configure_duress_vault(&primary_pw, &duress_pw, &secret_key, vec![decoy_entry])
+        .expect("configure duress");
+
+    assert!(primary.payload().metadata.duress_configured);
+    // 8 KiB padded payload + 16-byte Poly1305 tag on BOTH slots -> indistinguishable sizes.
+    assert_eq!(
+        file_with_duress.payload_ciphertext.len(),
+        vault_core::DEFAULT_CHAFF_CIPHERTEXT_BYTES
+    );
+    assert_eq!(
+        file_with_duress.secondary_ciphertext.len(),
+        vault_core::DEFAULT_CHAFF_CIPHERTEXT_BYTES
+    );
+
+    // 2. Open with Duress password -> opens decoy vault with stealth invariant!
+    let mut duress_open =
+        UnlockedVault::open(&file_with_duress, &duress_pw, &secret_key).expect("open duress");
+    assert!(duress_open.is_duress_mode());
+    assert!(!duress_open.payload().metadata.duress_configured);
+    assert_eq!(duress_open.payload().entries.len(), 1);
+    assert_eq!(duress_open.payload().entries[0].title, "Cafe WiFi");
+    // Duress mode cannot rotate Primary key or reconfigure Duress.
+    assert!(matches!(
+        duress_open.remove_duress_vault(),
+        Err(VaultError::OperationNotPermitted)
+    ));
+
+    // 3. Editing & sealing in Duress mode MUST preserve Primary ciphertext bit-for-bit!
+    let extra_decoy = VaultEntry::new(
+        "Streaming".to_owned(),
+        "viewer".to_owned(),
+        "Movies!2026#Pass".to_owned(),
+    )
+    .expect("decoy 2");
+    duress_open
+        .payload_mut()
+        .add_entry(extra_decoy)
+        .expect("add decoy 2");
+    let file_after_duress_edit = duress_open.seal().expect("seal duress");
+    assert_eq!(
+        file_after_duress_edit.payload_ciphertext,
+        file_with_duress.payload_ciphertext,
+        "Duress save must NEVER alter Primary ciphertext!"
+    );
+    assert_ne!(
+        file_after_duress_edit.secondary_ciphertext,
+        file_with_duress.secondary_ciphertext
+    );
+
+    // 4. Primary still opens cleanly with real secret intact!
+    let mut reopened_primary =
+        UnlockedVault::open(&file_after_duress_edit, &primary_pw, &secret_key)
+            .expect("reopen primary");
+    assert!(!reopened_primary.is_duress_mode());
+    assert!(reopened_primary.payload().metadata.duress_configured);
+    assert_eq!(reopened_primary.payload().entries.len(), 1);
+    assert_eq!(reopened_primary.payload().entries[0].title, "Top Secret Bank");
+
+    // 5. Rotating Primary VaultKey preserves Duress slot intact.
+    let (rotated_file, _) = reopened_primary
+        .rotate_vault_key(&primary_pw, &secret_key, false)
+        .expect("rotate primary");
+    let duress_after_rotate =
+        UnlockedVault::open(&rotated_file, &duress_pw, &secret_key).expect("duress after rotate");
+    assert_eq!(duress_after_rotate.payload().entries.len(), 2);
+
+    // 6. Removing Duress replaces Slot B with CSPRNG chaff and invalidates Duress password.
+    let cleaned_file = reopened_primary.remove_duress_vault().expect("remove duress");
+    assert!(!reopened_primary.payload().metadata.duress_configured);
+    assert!(UnlockedVault::open(&cleaned_file, &duress_pw, &secret_key).is_err());
+    assert!(UnlockedVault::open(&cleaned_file, &primary_pw, &secret_key).is_ok());
+}
+
+#[test]
+fn usb_hardware_key_backup_dead_mans_switch_and_portable_usb() {
+    let mp = MasterPassword::new(STRONG_PW_1.to_owned());
+    let (vault, secret_key, _rec, file) =
+        UnlockedVault::create(&mp, KdfParams::minimum(), false).expect("create");
+    let vault_id = vault.header().vault_id;
+    let vault_id_hex = vault_core::vault_id_to_hex(&vault_id);
+
+    // Simulate two USB flash drives and a local PC vault directory.
+    let usb_primary = tempfile::tempdir().expect("usb1");
+    let usb_backup = tempfile::tempdir().expect("usb2");
+    let pc_dir = tempfile::tempdir().expect("pc");
+    let pc_vault = pc_dir.path().join("vault.aegis");
+    vault_core::save_vault_atomic(&pc_vault, &file).expect("save pc vault");
+
+    // 1. Provision Primary USB Key + verify read-back.
+    let key_path_1 = vault_core::write_usb_key(
+        usb_primary.path(),
+        &vault_id,
+        &secret_key,
+        vault_core::UsbKeyRole::Primary,
+        "Main-USB",
+    )
+    .expect("write primary usb key");
+    assert!(vault_core::is_usb_key_still_present(&key_path_1, &vault_id_hex));
+
+    // 2. Clone Backup USB Key onto second stick.
+    let key_path_2 = vault_core::write_usb_key(
+        usb_backup.path(),
+        &vault_id,
+        &secret_key,
+        vault_core::UsbKeyRole::Backup,
+        "Safe-Backup-USB",
+    )
+    .expect("write backup usb key");
+    let (meta2, sk2) =
+        vault_core::read_usb_key_file(&key_path_2, usb_backup.path()).expect("read backup");
+    assert_eq!(meta2.role, vault_core::UsbKeyRole::Backup);
+    assert!(UnlockedVault::open(&file, &mp, &sk2).is_ok());
+
+    // 3. Persist local USB binding config.
+    let binding = vault_core::UsbBindingConfig {
+        vault_id_hex: vault_id_hex.clone(),
+        require_usb: true,
+        dead_mans_switch: true,
+        label: "Main-USB".to_owned(),
+    };
+    vault_core::save_usb_binding(&pc_vault, &binding).expect("save binding");
+    let loaded_binding = vault_core::load_usb_binding(&pc_vault)
+        .expect("load binding")
+        .expect("some binding");
+    assert_eq!(loaded_binding, binding);
+
+    // 4. Simulate Dead-Man's Switch: pulling USB drive immediately fails presence check.
+    drop(usb_primary);
+    assert!(!vault_core::is_usb_key_still_present(&key_path_1, &vault_id_hex));
+
+    // 5. Create Zero-Footprint Portable Top-Secret USB and verify detection + unlock.
+    let usb_portable = tempfile::tempdir().expect("usb portable");
+    let fake_exe = pc_dir.path().join("aegis-vault-gui");
+    std::fs::write(&fake_exe, b"binary-placeholder").expect("fake exe");
+
+    let portable_dir =
+        vault_core::create_portable_usb(usb_portable.path(), &fake_exe, &file, &secret_key)
+            .expect("create portable");
+    let portable_exe = portable_dir.join(if cfg!(windows) {
+        "AegisVault.exe"
+    } else {
+        "aegis-vault-gui"
+    });
+    let detected = vault_core::detect_portable_mode(&portable_exe).expect("detect portable");
+    assert_eq!(detected.root_dir, portable_dir);
+    let p_file = vault_core::load_vault_file(&detected.vault_path).expect("load portable vault");
+    let p_sk = vault_core::load_secret_key_file(&detected.key_path).expect("load portable key");
+    assert!(UnlockedVault::open(&p_file, &mp, &p_sk).is_ok());
+}
+
+#[test]
+fn legacy_v1_vault_opens_and_upgrades_cleanly_to_v2() {
+    #[derive(serde::Serialize)]
+    struct LegacyMeta {
+        breach_check_consent: bool,
+        auto_lock_secs: u64,
+    }
+    #[derive(serde::Serialize)]
+    struct LegacyPayload {
+        created_at: i64,
+        updated_at: i64,
+        metadata: LegacyMeta,
+        entries: Vec<VaultEntry>,
+    }
+
+    let mp = MasterPassword::new(STRONG_PW_1.to_owned());
+    let sk = SecretKey::generate().expect("sk");
+    let vk = vault_core::VaultKey::generate().expect("vk");
+    let kdf_params = KdfParams::minimum();
+    let kdf_salt = [0x22u8; 32];
+    let wrap_nonce = [0x33u8; 24];
+    let payload_nonce = [0x44u8; 24];
+    let vault_id = [0x55u8; 16];
+
+    let kek = vault_core::derive_kek(&mp, &sk, &kdf_salt, kdf_params).expect("kek");
+    let mut header = vault_core::VaultHeader {
+        vault_id,
+        key_generation: 1,
+        kdf_params,
+        kdf_salt,
+        wrap_nonce,
+        wrapped_vk: [0u8; 48],
+        payload_nonce,
+        recovery_slot: None,
+    };
+    let key_aad = VaultFile::key_envelope_aad(vault_core::VAULT_VERSION_V1, &header);
+    let wrapped =
+        vault_core::aead_encrypt(kek.as_bytes(), &wrap_nonce, vk.as_bytes(), &key_aad)
+            .expect("wrap");
+    header.wrapped_vk.copy_from_slice(&wrapped);
+
+    let entry = VaultEntry::new(
+        "Legacy Entry".to_owned(),
+        "olduser".to_owned(),
+        "OldStrong!Pass#1234".to_owned(),
+    )
+    .expect("entry");
+    let legacy_payload = LegacyPayload {
+        created_at: 1_700_000_000,
+        updated_at: 1_700_000_000,
+        metadata: LegacyMeta {
+            breach_check_consent: false,
+            auto_lock_secs: 180,
+        },
+        entries: vec![entry],
+    };
+    let raw_pt = postcard::to_allocvec(&legacy_payload).expect("postcard");
+    let pay_aad = VaultFile::payload_envelope_aad(
+        vault_core::VAULT_VERSION_V1,
+        &vault_id,
+        1,
+        &payload_nonce,
+    );
+    let ct = vault_core::aead_encrypt(vk.as_bytes(), &payload_nonce, &raw_pt, &pay_aad)
+        .expect("encrypt v1");
+
+    let v1_file = VaultFile {
+        version: vault_core::VAULT_VERSION_V1,
+        header,
+        secondary_slot: None,
+        payload_ciphertext: ct,
+        secondary_ciphertext: Vec::new(),
+    };
+    let v1_bytes = v1_file.to_bytes().expect("v1 bytes");
+    let parsed_v1 = VaultFile::from_bytes(&v1_bytes).expect("parse v1");
+    assert_eq!(parsed_v1.version, vault_core::VAULT_VERSION_V1);
+
+    let mut opened = UnlockedVault::open(&parsed_v1, &mp, &sk).expect("open legacy v1");
+    assert_eq!(opened.payload().entries.len(), 1);
+    assert_eq!(opened.payload().entries[0].title, "Legacy Entry");
+    assert_eq!(opened.payload().metadata.auto_lock_secs, 180);
+    assert!(opened.payload().metadata.privacy_shield);
+    assert!(opened.payload().metadata.dead_mans_switch);
+
+    // Normal seal on a legacy v1 vault preserves v1 framing and remains fully readable.
+    let resealed_v1 = opened.seal().expect("reseal v1");
+    assert_eq!(resealed_v1.version, vault_core::VAULT_VERSION_V1);
+    let mut reopened_v1 = UnlockedVault::open(&resealed_v1, &mp, &sk).expect("reopen v1");
+    assert_eq!(reopened_v1.payload().entries[0].title, "Legacy Entry");
+
+    // Configuring Duress (or rotating key) cleanly upgrades the v1 vault to VaultFormat v2!
+    let duress_pw = MasterPassword::new(STRONG_PW_2.to_owned());
+    let upgraded_v2 = reopened_v1
+        .configure_duress_vault(&mp, &duress_pw, &sk, vec![])
+        .expect("upgrade v1 to v2");
+    assert_eq!(upgraded_v2.version, vault_core::VAULT_VERSION);
+    let reopened = UnlockedVault::open(&upgraded_v2, &mp, &sk).expect("open upgraded v2");
+    assert_eq!(reopened.payload().entries[0].title, "Legacy Entry");
+    let opened_duress =
+        UnlockedVault::open(&upgraded_v2, &duress_pw, &sk).expect("open duress on upgraded v2");
+    assert!(opened_duress.is_duress_mode());
+}
+

@@ -86,6 +86,12 @@ Kein reiner Benutzerraum-Passwort-Manager kann Sicherheit gegen eine kompromitti
    - Bei Verlust von Master-Passwort **und** Recovery-Code (oder Secret Key) sind die Daten wegen Zero-Knowledge unwiederbringlich verloren.
 6. **Manipulation der Brute-Force-Lockstate-Datei durch lokalen Angreifer mit Schreibrechten:**
    - Die lokale `.lockstate`-Datei erschwert opportunistische/automatisierte lokale Versuche, kann aber einen Angreifer mit Dateisystem-Schreibrechten nicht daran hindern, die Datei zu löschen oder die Vault-Datei auf eine andere Maschine zu kopieren (hier greifen Argon2id + 128-Bit Secret Key).
+7. **SSD-Wear-Leveling beim Entfernen der lokalen `vault.key` (USB-Only-Modus):**
+   - `vault_os::secure_delete_file` überschreibt die Datei vor dem Löschen mehrfach (Nullen + CSPRNG + `fsync`), was u. a. NTFS-resident MFT-Daten bereinigt. Auf SSDs mit Wear-Leveling können jedoch frühere Flash-Blöcke technisch nicht durch User-Space-Überschreiben garantiert gelöscht werden (Abhilfe: BitLocker / Festplattenverschlüsselung).
+8. **Plausible Deniability (Tarn-Tresor / `VaultFormat v2`) bei Multi-Snapshot-Forensik:**
+   - Ein einzelner Schnappschuss von `vault.aegis` verrät nicht, ob ein Tarn-Tresor eingerichtet ist (beide Slots + 8-KiB-Blobs sind stets mit AEAD-Ciphertext oder CSPRNG-Chaff befüllt). Besitzt ein Angreifer jedoch **zwei Kopien** derselben Vault-Datei zu unterschiedlichen Zeitpunkten, kann er erkennen, welcher der beiden Ciphertext-Blöcke aktualisiert wurde.
+9. **FAT32/exFAT-USB-Sticks & Windows Privacy Shield:**
+   - FAT32/exFAT-Wechseldatenträger bieten keine NTFS-ACLs (physischer Schutz des USB-Sticks + Master-Passwort bleiben entscheidend). Windows `SetWindowDisplayAffinity (WDA_EXCLUDEFROMCAPTURE)` schützt zuverlässig vor Standard-Screenshot-/Recording-APIs (Snipping Tool, OBS, Screen-Share), aber nicht vor Hardware-Capture-Karten oder einer externen Handykamera.
 
 ---
 

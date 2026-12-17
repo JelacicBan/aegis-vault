@@ -40,16 +40,66 @@ pub fn create_private_file(path: &Path) -> Result<File, OsError> {
 
 /// Restricts an existing file's permissions to the current user only.
 ///
-/// - Unix: `0o600` (`rw-------`).
+/// - Unix: `0o600` (`rw-------`). On non-POSIX mounts (`vfat`/`exfat`), skips `chmod` when unsupported.
 /// - Windows: replaces the DACL with a protected DACL granting `GENERIC_ALL` solely to the
-///   current process token's user SID (stripping inherited permissions).
+///   current process token's user SID (stripping inherited permissions) on NTFS/ReFS volumes.
+///   On FAT32/exFAT removable USB drives (`FILE_PERSISTENT_ACLS == 0`), returns `Ok(())`.
 pub fn set_owner_only_permissions(path: &Path) -> Result<(), OsError> {
+    if !crate::usb::volume_supports_acls(path) {
+        return Ok(());
+    }
     set_owner_only_permissions_impl(path)
 }
 
 /// Atomically replaces `target_path` with `temp_path`, ensuring durability.
 pub fn atomic_replace(temp_path: &Path, target_path: &Path) -> Result<(), OsError> {
     atomic_replace_impl(temp_path, target_path)
+}
+
+/// Best-effort secure file deletion: overwrites the file in place with zeros (`fsync`),
+/// then CSPRNG random bytes (`fsync`), truncates to 0 (`fsync`), and unlinks the file.
+///
+/// Note: On SSDs with wear-leveling, previous NAND blocks cannot be guaranteed erased by
+/// user-space overwrites; however, this scrubs resident NTFS MFT data and directory entries.
+pub fn secure_delete_file(path: &Path) -> Result<(), OsError> {
+    use std::io::{Seek, SeekFrom, Write};
+
+    if !path.exists() {
+        return Ok(());
+    }
+    let len = std::fs::metadata(path)?.len();
+    if len > 0 {
+        let mut file = OpenOptions::new().write(true).open(path)?;
+        let chunk_size = usize::try_from(len.min(65_536)).unwrap_or(65_536);
+
+        // Pass 1: zeros
+        let zeros = vec![0u8; chunk_size];
+        let mut remaining = len;
+        while remaining > 0 {
+            let n = usize::try_from(remaining.min(chunk_size as u64)).unwrap_or(chunk_size);
+            file.write_all(&zeros[..n])?;
+            remaining -= n as u64;
+        }
+        file.sync_all()?;
+
+        // Pass 2: CSPRNG random bytes
+        file.seek(SeekFrom::Start(0))?;
+        let mut rand_buf = vec![0u8; chunk_size];
+        let mut remaining = len;
+        while remaining > 0 {
+            let n = usize::try_from(remaining.min(chunk_size as u64)).unwrap_or(chunk_size);
+            getrandom::getrandom(&mut rand_buf[..n])
+                .map_err(|e| OsError::Io(std::io::Error::other(format!("CSPRNG failed: {e}"))))?;
+            file.write_all(&rand_buf[..n])?;
+            remaining -= n as u64;
+        }
+        file.sync_all()?;
+
+        file.set_len(0)?;
+        file.sync_all()?;
+    }
+    std::fs::remove_file(path)?;
+    Ok(())
 }
 
 #[cfg(unix)]
@@ -277,5 +327,10 @@ mod tests {
         atomic_replace(&tmp, &target).expect("atomic replace");
         assert!(!tmp.exists());
         assert_eq!(std::fs::read(&target).expect("read"), b"secret");
+
+        secure_delete_file(&target).expect("secure delete");
+        assert!(!target.exists());
+        // Deleting a non-existent file is idempotent.
+        secure_delete_file(&target).expect("secure delete idempotent");
     }
 }

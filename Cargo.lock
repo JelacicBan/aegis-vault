@@ -4518,7 +4518,7 @@ dependencies = [
 
 [[package]]
 name = "vault-cli"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "clap",
  "crossterm",
@@ -4538,7 +4538,7 @@ dependencies = [
 
 [[package]]
 name = "vault-core"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "argon2",
  "chacha20poly1305",
@@ -4563,7 +4563,7 @@ dependencies = [
 
 [[package]]
 name = "vault-gui"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -4578,8 +4578,9 @@ dependencies = [
 
 [[package]]
 name = "vault-os"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
+ "getrandom 0.2.17",
  "libc",
  "subtle",
  "tempfile",

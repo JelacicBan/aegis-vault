@@ -337,7 +337,18 @@ pub fn unlock_vault_interactive(
     bf_guard.check_allowed()?;
 
     let vault_file = load_vault_file(vault_path)?;
-    let secret_key = load_or_prompt_secret_key(key_file)?;
+    let secret_key = if let Some((usb_meta, usb_sk)) =
+        vault_core::scan_for_matching_usb_key(&vault_file.header.vault_id)
+    {
+        eprintln!(
+            "[USB-KEY] Hardware key detected: {} ({})",
+            usb_meta.drive_root.display(),
+            usb_meta.label
+        );
+        usb_sk
+    } else {
+        load_or_prompt_secret_key(key_file)?
+    };
     let master_pw = prompt_master_password("Master Password: ")?;
 
     match UnlockedVault::open(&vault_file, &master_pw, &secret_key) {

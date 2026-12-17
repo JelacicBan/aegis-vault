@@ -150,13 +150,68 @@ impl VaultEntry {
     }
 }
 
-/// Non-secret vault preferences stored encrypted inside the payload.
+/// Legacy `VaultFormat v1` metadata (2 fields, preserved for lossless backward-compatible reads).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Zeroize, ZeroizeOnDrop)]
+pub(crate) struct VaultMetadataV1 {
+    pub breach_check_consent: bool,
+    pub auto_lock_secs: u64,
+}
+
+/// Legacy `VaultFormat v1` payload structure.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize, Zeroize, ZeroizeOnDrop)]
+pub(crate) struct VaultPayloadV1 {
+    pub created_at: i64,
+    pub updated_at: i64,
+    pub metadata: VaultMetadataV1,
+    pub entries: Vec<VaultEntry>,
+}
+
+impl VaultPayloadV1 {
+    pub(crate) fn from_payload(p: &VaultPayload) -> Self {
+        Self {
+            created_at: p.created_at,
+            updated_at: p.updated_at,
+            metadata: VaultMetadataV1 {
+                breach_check_consent: p.metadata.breach_check_consent,
+                auto_lock_secs: p.metadata.auto_lock_secs,
+            },
+            entries: p.entries.clone(),
+        }
+    }
+}
+
+impl From<VaultPayloadV1> for VaultPayload {
+    fn from(mut v1: VaultPayloadV1) -> Self {
+        Self {
+            created_at: v1.created_at,
+            updated_at: v1.updated_at,
+            metadata: VaultMetadata {
+                breach_check_consent: v1.metadata.breach_check_consent,
+                auto_lock_secs: v1.metadata.auto_lock_secs,
+                privacy_shield: true,
+                dead_mans_switch: true,
+                duress_configured: false,
+            },
+            entries: std::mem::take(&mut v1.entries),
+        }
+    }
+}
+
+/// Non-secret vault preferences stored encrypted inside the payload (`VaultFormat v2`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Zeroize, ZeroizeOnDrop)]
+#[allow(clippy::struct_excessive_bools)]
 pub struct VaultMetadata {
     /// Explicit user consent for optional online HIBP k-Anonymity breach checks (default: false).
     pub breach_check_consent: bool,
     /// Inactivity auto-lock duration in seconds (default: 120).
     pub auto_lock_secs: u64,
+    /// Windows/macOS anti-screenshot capture protection (`WDA_EXCLUDEFROMCAPTURE`, default: true).
+    pub privacy_shield: bool,
+    /// Instant lock & RAM zeroize when active USB key or portable stick is unplugged (default: true).
+    pub dead_mans_switch: bool,
+    /// Encrypted flag indicating whether a secondary Duress (Tarn-Tresor) slot is active.
+    /// Always `false` inside the Duress payload itself and NEVER stored in the unencrypted header.
+    pub duress_configured: bool,
 }
 
 impl Default for VaultMetadata {
@@ -164,6 +219,9 @@ impl Default for VaultMetadata {
         Self {
             breach_check_consent: false,
             auto_lock_secs: DEFAULT_AUTO_LOCK_SECS,
+            privacy_shield: true,
+            dead_mans_switch: true,
+            duress_configured: false,
         }
     }
 }

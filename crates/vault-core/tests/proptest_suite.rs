@@ -1,7 +1,7 @@
 use proptest::prelude::*;
 use vault_core::{
     generate_diceware_passphrase, generate_password, GeneratorOptions, KdfParams, RecoverySlot,
-    VaultFile, VaultHeader, VaultPayload, VAULT_VERSION,
+    SecondaryKeySlot, VaultFile, VaultHeader, VaultPayload, VAULT_VERSION,
 };
 
 fn arb_kdf_params() -> impl Strategy<Value = KdfParams> {
@@ -32,6 +32,7 @@ proptest! {
         payload_nonce in any::<[u8; 24]>(),
         has_recovery in any::<bool>(),
         payload_ciphertext in proptest::collection::vec(any::<u8>(), 16..512),
+        secondary_ciphertext in proptest::collection::vec(any::<u8>(), 16..512),
     ) {
         let mut wrapped_vk = [0u8; 48];
         wrapped_vk[..32].copy_from_slice(&wrapped_vk_a);
@@ -47,6 +48,13 @@ proptest! {
             None
         };
 
+        let secondary_slot = SecondaryKeySlot {
+            kdf_salt,
+            wrap_nonce,
+            wrapped_vk,
+            payload_nonce,
+        };
+
         let file = VaultFile {
             version: VAULT_VERSION,
             header: VaultHeader {
@@ -59,7 +67,9 @@ proptest! {
                 payload_nonce,
                 recovery_slot,
             },
+            secondary_slot: Some(secondary_slot),
             payload_ciphertext,
+            secondary_ciphertext,
         };
 
         let encoded = file.to_bytes().expect("serialize");

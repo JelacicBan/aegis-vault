@@ -154,6 +154,12 @@
 
       <div id="lock-warning" class="alert-warn hidden"></div>
 
+      <!-- Live USB Hardware Key Status Pill -->
+      <div id="lock-usb-pill" class="usb-status-pill hidden">
+        <span class="usb-dot"></span>
+        <span id="lock-usb-text">USB-Hardware-Key erkannt</span>
+      </div>
+
       <form id="form-unlock" class="stack-md" autocomplete="off">
         <div class="field-group">
           <label for="unlock-pw">Master-Passwort</label>
@@ -166,9 +172,13 @@
         </div>
 
         <div class="field-group hidden" id="unlock-sk-group">
-          <label for="unlock-sk">128-Bit Secret Key (vault.key nicht gefunden)</label>
+          <label for="unlock-sk">128-Bit Secret Key (Notfall-Eingabe)</label>
           <input id="unlock-sk" type="password" placeholder="AEGIS-XXXX-XXXX-..." />
         </div>
+
+        <button type="button" id="btn-toggle-manual-sk" class="link-btn hidden">
+          Notfall: 128-Bit Secret Key manuell eingeben
+        </button>
 
         <div id="unlock-error" class="alert-error hidden"></div>
 
@@ -207,8 +217,13 @@
         </div>
         <div>
           <div class="nav-title">Aegis Vault</div>
-          <div class="nav-ver">Offline · Zero-Knowledge</div>
+          <div class="nav-ver" id="nav-mode-subtitle">Offline · Zero-Knowledge</div>
         </div>
+      </div>
+
+      <div id="nav-mode-badge" class="nav-mode-badge hidden">
+        <span class="usb-dot"></span>
+        <span id="nav-mode-badge-text">USB-KEY AKTIV</span>
       </div>
 
       <div class="nav-scroll">
@@ -242,6 +257,11 @@
         <button class="nav-item" id="btn-open-audit">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><polyline points="9 12 11 14 15 10"/></svg>
           <span>Sicherheits-Audit</span>
+        </button>
+        <button class="nav-item" id="btn-open-topsecret">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="7" y="2" width="10" height="8" rx="1.5"/><path d="M9 10v6a3 3 0 0 0 6 0v-6"/><line x1="10" y1="6" x2="10.01" y2="6"/><line x1="14" y1="6" x2="14.01" y2="6"/><path d="M12 19v3"/></svg>
+          <span>USB &amp; Top-Secret</span>
+          <span class="ts-dot" id="nav-ts-dot" title="Privacy Shield aktiv"></span>
         </button>
         <button class="nav-item" id="btn-open-settings">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.01a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
@@ -653,6 +673,150 @@
           <p class="muted small">Erkennt Bitwarden- und KeePass-CSV-Dateien automatisch und übernimmt Einträge verschlüsselt in den Vault.</p>
           <button type="button" id="btn-import-csv" class="btn-secondary">CSV-Datei auswählen &amp; importieren...</button>
         </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- =========================================================
+       MODAL: USB & TOP-SECRET SUITE
+       ========================================================= -->
+  <div id="modal-topsecret" class="modal-overlay hidden">
+    <div class="modal-card modal-card-lg">
+      <div class="modal-head">
+        <div>
+          <h3>USB &amp; Top-Secret Suite</h3>
+          <p class="muted small" id="ts-mode-summary">Standard-Modus aktiv · Hardware-USB &amp; Privacy-Schutz optional</p>
+        </div>
+        <button type="button" class="icon-close" data-close-modal>&times;</button>
+      </div>
+
+      <div class="settings-tabs">
+        <button type="button" class="tab-btn active" data-ts-tab="usbkey">USB-Hardware-Key</button>
+        <button type="button" class="tab-btn" data-ts-tab="portable">Portable USB</button>
+        <button type="button" class="tab-btn" data-ts-tab="shield">Privacy Shield</button>
+        <button type="button" class="tab-btn" data-ts-tab="duress">Tarn-Tresor</button>
+      </div>
+
+      <!-- Tab 1: USB Hardware Key (2FA + Backup + Dead-Man's Switch) -->
+      <div id="ts-tab-usbkey" class="tab-panel stack-md">
+        <div class="ts-banner">
+          <div>
+            <strong>2-Faktor-USB-Hardware-Schlüssel</strong>
+            <p class="muted small">Speichert deinen 128-Bit Secret Key auf einem physischen USB-Stick. Ohne Stick + Master-Passwort ist dein PC-Vault kryptografisch unknackbar.</p>
+          </div>
+          <span id="ts-usb-mode-pill" class="pill-badge">Standard-Modus</span>
+        </div>
+
+        <div class="field-group">
+          <div class="field-header">
+            <label for="usb-drive-select">USB-Stick auswählen</label>
+            <div class="inline-actions">
+              <button type="button" id="btn-refresh-usb" class="link-btn">Aktualisieren</button>
+              <button type="button" id="btn-pick-usb-folder" class="link-btn">Ordner wählen...</button>
+            </div>
+          </div>
+          <select id="usb-drive-select"></select>
+          <input id="usb-custom-path" type="text" class="hidden" readonly />
+        </div>
+
+        <div class="field-group">
+          <label for="usb-key-label">Bezeichnung des USB-Sticks</label>
+          <input id="usb-key-label" type="text" placeholder="z. B. Haupt-Stick Schlüsselbund" value="Haupt-USB-Key" />
+        </div>
+
+        <label class="checkbox-card" id="usb-remove-local-wrap">
+          <input type="checkbox" id="usb-remove-local" />
+          <span><strong>Nur noch mit USB entsperren:</strong> Lokale <code>vault.key</code> nach Verifikation sicher vom PC löschen (empfohlen: danach direkt einen Backup-USB-Key klonen!).</span>
+        </label>
+
+        <div class="inline-actions-wrap">
+          <button type="button" id="btn-provision-usb" class="btn-primary">Als USB-Hardware-Key einrichten</button>
+          <button type="button" id="btn-clone-backup-usb" class="btn-secondary">Backup-USB-Key klonen</button>
+          <button type="button" id="btn-restore-standard" class="btn-secondary hidden">Zurück zum Standard-Modus</button>
+        </div>
+
+        <div class="divider"></div>
+
+        <label class="switch-card">
+          <div>
+            <strong>Dead-Man's Switch (&lt; 1 Sekunde)</strong>
+            <p class="muted small">Ziehst du den USB-Stick ab, sperrt Aegis Vault sofort, löscht alle Schlüssel im RAM (<code>zeroize</code>) und leert die Zwischenablage.</p>
+          </div>
+          <input type="checkbox" id="toggle-dead-mans-switch" class="toggle-switch" checked />
+        </label>
+      </div>
+
+      <!-- Tab 2: Portable Top-Secret USB ("Vault to Go") -->
+      <div id="ts-tab-portable" class="tab-panel stack-md hidden">
+        <div class="ts-banner">
+          <div>
+            <strong>Portable Top-Secret USB („Vault to Go“)</strong>
+            <p class="muted small">Kopiert <code>AegisVault.exe</code> + deinen verschlüsselten Vault + Zero-Footprint-Marker auf einen USB-Stick. Läuft auf jedem Windows-11-PC ohne Spuren in <code>%APPDATA%</code> und löscht temporäre WebView2-Daten beim Beenden.</p>
+          </div>
+          <span class="pill-badge cyan">Zero-Footprint</span>
+        </div>
+
+        <div class="field-group">
+          <div class="field-header">
+            <label for="portable-drive-select">Ziel-USB-Stick</label>
+            <div class="inline-actions">
+              <button type="button" id="btn-refresh-portable-usb" class="link-btn">Aktualisieren</button>
+              <button type="button" id="btn-pick-portable-folder" class="link-btn">Ordner wählen...</button>
+            </div>
+          </div>
+          <select id="portable-drive-select"></select>
+        </div>
+
+        <div id="portable-result" class="alert-success hidden"></div>
+
+        <button type="button" id="btn-create-portable" class="btn-primary btn-lg">
+          Portablen Top-Secret-USB erstellen
+        </button>
+      </div>
+
+      <!-- Tab 3: Windows Privacy Shield (Anti-Screenshot) -->
+      <div id="ts-tab-shield" class="tab-panel stack-md hidden">
+        <label class="switch-card switch-card-lg">
+          <div>
+            <strong>Windows Privacy Shield (Anti-Screenshot &amp; Anti-Recording)</strong>
+            <p class="muted small">Aktiviert die native Windows-11-API <code>SetWindowDisplayAffinity (WDA_EXCLUDEFROMCAPTURE)</code>. Für deine Augen normal sichtbar — für Snipping Tool, OBS, Discord/Teams-Screen-Share und Spyware-Screengrabber erscheint das Fenster komplett schwarz.</p>
+          </div>
+          <input type="checkbox" id="toggle-privacy-shield" class="toggle-switch" checked />
+        </label>
+        <p class="muted small">Tipp: Teste es direkt unter Windows 11 mit <code>Win + Shift + S</code> — Aegis Vault verschwindet spurlos aus dem Screenshot.</p>
+      </div>
+
+      <!-- Tab 4: Tarn-Tresor (Duress Password / Plausible Deniability) -->
+      <div id="ts-tab-duress" class="tab-panel stack-md hidden">
+        <div class="ts-banner">
+          <div>
+            <strong>Tarn-Tresor (Duress-Passwort)</strong>
+            <p class="muted small">Ein zweites Notfall-Passwort öffnet einen glaubwürdigen Köder-Tresor mit identischer Oberfläche. Beide Slots sind im verschlüsselten <code>VaultFormat v2</code> kryptografisch ununterscheidbar — ohne sichtbares Flag im Header.</p>
+          </div>
+          <span id="ts-duress-pill" class="pill-badge">Nicht eingerichtet</span>
+        </div>
+
+        <form id="form-duress" class="stack-sm" autocomplete="off">
+          <input id="duress-current-pw" type="password" placeholder="Aktuelles echtes Master-Passwort zur Bestätigung" required />
+          <div class="field-header">
+            <label for="duress-new-pw">Tarn-Passwort (mind. 14 Zeichen, Score 4/4)</label>
+            <button type="button" id="btn-suggest-duress" class="link-btn">Passphrase vorschlagen</button>
+          </div>
+          <input id="duress-new-pw" type="password" placeholder="Eigenes starkes Tarn-Passwort..." required />
+          <input id="duress-confirm-pw" type="password" placeholder="Tarn-Passwort bestätigen" required />
+
+          <label class="checkbox-card">
+            <input type="checkbox" id="duress-populate-decoys" checked />
+            <span>3 realistische Köder-Einträge (Heim-WLAN, Streaming, Online-Buchladen) automatisch anlegen</span>
+          </label>
+
+          <div id="duress-error" class="alert-error hidden"></div>
+
+          <div class="inline-actions-wrap">
+            <button type="submit" id="btn-save-duress" class="btn-primary">Tarn-Tresor aktivieren / aktualisieren</button>
+            <button type="button" id="btn-remove-duress" class="btn-danger hidden">Tarn-Tresor spurlos entfernen</button>
+          </div>
+        </form>
       </div>
     </div>
   </div>

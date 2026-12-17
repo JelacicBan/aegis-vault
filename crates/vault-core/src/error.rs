@@ -57,6 +57,12 @@ pub enum VaultError {
     #[error("too many failed unlock attempts; wait {wait_secs}s before retrying")]
     RateLimited { wait_secs: u64 },
 
+    #[error("USB hardware key error: {0}")]
+    UsbKeyError(String),
+
+    #[error("operation not permitted in current vault mode")]
+    OperationNotPermitted,
+
     #[error("OS security error: {0}")]
     Os(#[from] vault_os::OsError),
 

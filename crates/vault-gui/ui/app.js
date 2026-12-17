@@ -177,13 +177,105 @@
   // =========================================================================
   // Sync Status, Entry List & Detail
   // =========================================================================
+  function updateLockUsbPill(st, usbBadgeOverride = undefined) {
+    const pill = $("lock-usb-pill");
+    const txt = $("lock-usb-text");
+    const skGroup = $("unlock-sk-group");
+    const manualBtn = $("btn-toggle-manual-sk");
+
+    const detected = usbBadgeOverride !== undefined ? usbBadgeOverride : st.usb_detected;
+
+    if (st.portable_mode) {
+      pill.className = "usb-status-pill portable";
+      txt.textContent = "Portable Top-Secret USB · Zero-Footprint aktiv";
+      skGroup.classList.add("hidden");
+      manualBtn.classList.add("hidden");
+      return;
+    }
+
+    if (detected) {
+      pill.className = "usb-status-pill";
+      txt.textContent = `USB-Hardware-Key verbunden: ${detected.drive_root} (${detected.label})`;
+      skGroup.classList.add("hidden");
+      manualBtn.classList.add("hidden");
+    } else if (st.usb_required || !st.key_exists) {
+      pill.className = "usb-status-pill waiting";
+      txt.textContent = "Bitte Aegis-USB-Hardware-Key einstecken...";
+      manualBtn.classList.remove("hidden");
+    } else {
+      pill.className = "usb-status-pill hidden";
+      skGroup.classList.add("hidden");
+      manualBtn.classList.add("hidden");
+    }
+  }
+
+  function syncTopSecretUi(st) {
+    const badge = $("nav-mode-badge");
+    const badgeText = $("nav-mode-badge-text");
+    if (st.portable_mode) {
+      badge.className = "nav-mode-badge portable";
+      badgeText.textContent = "PORTABLE USB · ZERO-FOOTPRINT";
+    } else if (st.usb_active) {
+      badge.className = "nav-mode-badge";
+      badgeText.textContent = `USB-KEY · ${st.usb_active.drive_root}`;
+    } else {
+      badge.className = "nav-mode-badge hidden";
+    }
+
+    const tsDot = $("nav-ts-dot");
+    tsDot.classList.toggle("off", !st.privacy_shield && !st.usb_active && !st.portable_mode);
+    tsDot.title = st.privacy_shield
+      ? "Privacy Shield aktiv (Anti-Screenshot)"
+      : "Privacy Shield deaktiviert";
+
+    $("toggle-privacy-shield").checked = !!st.privacy_shield;
+    $("toggle-dead-mans-switch").checked = !!st.dead_mans_switch;
+
+    const usbPill = $("ts-usb-mode-pill");
+    if (st.portable_mode) {
+      usbPill.textContent = "Portable USB";
+      usbPill.className = "pill-badge cyan";
+    } else if (st.usb_required) {
+      usbPill.textContent = "Nur mit USB (2FA)";
+      usbPill.className = "pill-badge active";
+    } else if (st.usb_active) {
+      usbPill.textContent = `USB aktiv (${st.usb_active.drive_root})`;
+      usbPill.className = "pill-badge active";
+    } else {
+      usbPill.textContent = "Standard-Modus";
+      usbPill.className = "pill-badge";
+    }
+
+    $("btn-restore-standard").classList.toggle("hidden", !st.usb_required || st.portable_mode);
+    $("usb-remove-local-wrap").classList.toggle("hidden", st.portable_mode);
+
+    const duressPill = $("ts-duress-pill");
+    if (st.duress_configured) {
+      duressPill.textContent = "Aktiv (Slot B)";
+      duressPill.className = "pill-badge active";
+      $("btn-remove-duress").classList.remove("hidden");
+    } else {
+      duressPill.textContent = "Nicht eingerichtet";
+      duressPill.className = "pill-badge";
+      $("btn-remove-duress").classList.add("hidden");
+    }
+
+    const parts = [];
+    if (st.portable_mode) parts.push("Portable USB");
+    else if (st.usb_required) parts.push("USB-2FA-Modus");
+    else parts.push("Standard-Modus");
+    if (st.privacy_shield) parts.push("Privacy Shield AN");
+    if (st.dead_mans_switch && (st.usb_active || st.portable_mode)) parts.push("Dead-Man's Switch AN");
+    $("ts-mode-summary").textContent = parts.join(" · ");
+  }
+
   async function refreshStatus() {
     const st = await invoke("get_status");
     state.status = st;
 
     $("create-vault-path").textContent = st.vault_path;
     $("lock-vault-path").textContent = st.vault_path;
-    $("unlock-sk-group").classList.toggle("hidden", st.key_exists);
+    updateLockUsbPill(st);
 
     if (st.warnings && st.warnings.length > 0) {
       $("lock-warning").textContent = st.warnings[0];
@@ -200,6 +292,7 @@
       $("info-key-gen").textContent = `Generation #${st.key_generation}`;
       $("select-autolock").value = String(st.auto_lock_secs);
       renderNavTags(st.tags);
+      syncTopSecretUi(st);
     }
 
     return st;
@@ -448,10 +541,49 @@
   }
 
   function closeAllModals() {
-    for (const id of ["modal-generator", "modal-audit", "modal-settings", "modal-delete"]) {
+    for (const id of [
+      "modal-generator",
+      "modal-audit",
+      "modal-settings",
+      "modal-topsecret",
+      "modal-delete",
+    ]) {
       $(id).classList.add("hidden");
     }
     closeEntryDrawer();
+  }
+
+  async function refreshUsbDriveLists(customPath = null) {
+    const drives = await invoke("list_usb_drives");
+    const populate = (selectId) => {
+      const sel = $(selectId);
+      const prev = customPath || sel.value;
+      const opts = [];
+      for (const d of drives) {
+        const tags = [];
+        if (d.has_aegis_key) tags.push("Aegis-Key");
+        if (d.has_portable_vault) tags.push("Portable");
+        const suffix = tags.length > 0 ? ` [${tags.join(", ")}]` : "";
+        const sizeInfo = d.free_gb && d.free_gb !== "—" ? ` · ${d.free_gb} frei` : "";
+        opts.push(
+          `<option value="${escapeHtml(d.root_path)}">${escapeHtml(d.root_path)} — ${escapeHtml(d.label)} (${escapeHtml(d.filesystem)}${sizeInfo})${suffix}</option>`
+        );
+      }
+      if (customPath && !drives.some((d) => d.root_path === customPath)) {
+        opts.unshift(
+          `<option value="${escapeHtml(customPath)}">${escapeHtml(customPath)} (Manuell gewählt)</option>`
+        );
+      }
+      if (opts.length === 0) {
+        opts.push(`<option value="">Kein USB-Stick erkannt — bitte einstecken oder Ordner wählen...</option>`);
+      }
+      sel.innerHTML = opts.join("");
+      if (prev && Array.from(sel.options).some((o) => o.value === prev)) {
+        sel.value = prev;
+      }
+    };
+    populate("usb-drive-select");
+    populate("portable-drive-select");
   }
 
   async function refreshGenerator() {
@@ -947,6 +1079,220 @@
       }
     });
 
+    // Emergency manual Secret Key fallback toggle on Lockscreen
+    $("btn-toggle-manual-sk").addEventListener("click", () => {
+      $("unlock-sk-group").classList.toggle("hidden");
+      if (!$("unlock-sk-group").classList.contains("hidden")) {
+        $("unlock-sk").focus();
+      }
+    });
+
+    // Open USB & Top-Secret Suite modal
+    $("btn-open-topsecret").addEventListener("click", async () => {
+      $("portable-result").classList.add("hidden");
+      $("duress-error").classList.add("hidden");
+      await refreshStatus();
+      await refreshUsbDriveLists();
+      $("modal-topsecret").classList.remove("hidden");
+    });
+
+    // Top-Secret modal tabs
+    document.querySelectorAll("[data-ts-tab]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const target = btn.dataset.tsTab;
+        document.querySelectorAll("[data-ts-tab]").forEach((b) =>
+          b.classList.toggle("active", b === btn)
+        );
+        for (const t of ["usbkey", "portable", "shield", "duress"]) {
+          $(`ts-tab-${t}`).classList.toggle("hidden", t !== target);
+        }
+      });
+    });
+
+    // Refresh USB drives & folder picker (for USB SSDs reporting DRIVE_FIXED)
+    $("btn-refresh-usb").addEventListener("click", () => refreshUsbDriveLists());
+    $("btn-refresh-portable-usb").addEventListener("click", () => refreshUsbDriveLists());
+    const pickDriveFolder = async () => {
+      if (!tauriDialog) {
+        showToast("Ordnerdialog nicht verfügbar.", "error");
+        return;
+      }
+      const dir = await tauriDialog.open({ directory: true, multiple: false });
+      if (dir && typeof dir === "string") {
+        await refreshUsbDriveLists(dir);
+      }
+    };
+    $("btn-pick-usb-folder").addEventListener("click", pickDriveFolder);
+    $("btn-pick-portable-folder").addEventListener("click", pickDriveFolder);
+
+    // Provision Primary USB Hardware Key
+    $("btn-provision-usb").addEventListener("click", async () => {
+      const drivePath = $("usb-drive-select").value;
+      if (!drivePath) {
+        showToast("Bitte zuerst einen USB-Stick einstecken oder einen Ordner auswählen.", "error");
+        return;
+      }
+      const label = $("usb-key-label").value.trim() || "Haupt-USB-Key";
+      const removeLocal = $("usb-remove-local").checked;
+      try {
+        const res = await invoke("provision_usb_key", {
+          drivePath,
+          role: "primary",
+          label,
+          removeLocalKey: removeLocal,
+        });
+        await refreshStatus();
+        await refreshUsbDriveLists(drivePath);
+        const extra = res.local_key_removed
+          ? " Lokale vault.key wurde sicher entfernt — ab sofort nur noch mit USB-Stick entsperrbar!"
+          : " (Standard-Key bleibt lokal erhalten.)";
+        showToast(`USB-Hardware-Key verifiziert (${res.key_file_path}).${extra}`, "success");
+      } catch (err) {
+        showToast(`USB-Key-Fehler: ${err}`, "error");
+      }
+    });
+
+    // Clone Backup USB Key
+    $("btn-clone-backup-usb").addEventListener("click", async () => {
+      const drivePath = $("usb-drive-select").value;
+      if (!drivePath) {
+        showToast("Bitte einen zweiten USB-Stick als Ersatz-Key auswählen.", "error");
+        return;
+      }
+      const label = $("usb-key-label").value.trim() || "Backup-USB-Key";
+      try {
+        const res = await invoke("provision_usb_key", {
+          drivePath,
+          role: "backup",
+          label,
+          removeLocalKey: false,
+        });
+        await refreshStatus();
+        await refreshUsbDriveLists(drivePath);
+        showToast(`Backup-USB-Key erfolgreich geklont & verifiziert (${res.key_file_path}).`, "success");
+      } catch (err) {
+        showToast(`Backup-USB-Fehler: ${err}`, "error");
+      }
+    });
+
+    // Restore Standard Mode (write local vault.key back)
+    $("btn-restore-standard").addEventListener("click", async () => {
+      try {
+        await invoke("restore_local_key_from_usb");
+        await refreshStatus();
+        showToast("Standard-Modus wiederhergestellt — lokaler Secret Key ist wieder auf dem PC.", "success");
+      } catch (err) {
+        showToast(String(err), "error");
+      }
+    });
+
+    // Dead-Man's Switch live toggle
+    $("toggle-dead-mans-switch").addEventListener("change", async (e) => {
+      try {
+        await invoke("set_dead_mans_switch", { enabled: e.target.checked });
+        await refreshStatus();
+        showToast(
+          e.target.checked
+            ? "Dead-Man's Switch aktiv — USB-Abzug sperrt Tresor & RAM in < 1 Sekunde."
+            : "Dead-Man's Switch deaktiviert.",
+          "info"
+        );
+      } catch (err) {
+        showToast(String(err), "error");
+      }
+    });
+
+    // Create Zero-Footprint Portable Top-Secret USB
+    $("btn-create-portable").addEventListener("click", async () => {
+      const drivePath = $("portable-drive-select").value;
+      if (!drivePath) {
+        showToast("Bitte zuerst einen Ziel-USB-Stick auswählen.", "error");
+        return;
+      }
+      const resEl = $("portable-result");
+      resEl.classList.add("hidden");
+      try {
+        const outDir = await invoke("create_portable_usb", { drivePath });
+        await refreshUsbDriveLists(drivePath);
+        resEl.textContent = `✓ Portable Top-Secret-USB fertig: ${outDir} — einfach AegisVault.exe direkt vom Stick starten!`;
+        resEl.classList.remove("hidden");
+        showToast("Portabler Top-Secret-USB erfolgreich erstellt & verifiziert!", "success");
+      } catch (err) {
+        showToast(`Portable-USB-Fehler: ${err}`, "error");
+      }
+    });
+
+    // Windows Privacy Shield (Anti-Screenshot) live toggle
+    $("toggle-privacy-shield").addEventListener("change", async (e) => {
+      try {
+        await invoke("set_privacy_shield", { enabled: e.target.checked });
+        await refreshStatus();
+        showToast(
+          e.target.checked
+            ? "Privacy Shield AKTIV — Screenshots & Screen-Recording blockiert."
+            : "Privacy Shield deaktiviert — Fenster ist wieder auf Screenshots sichtbar.",
+          "info"
+        );
+      } catch (err) {
+        showToast(String(err), "error");
+      }
+    });
+
+    // Suggest passphrase for Duress (Tarn-Tresor)
+    $("btn-suggest-duress").addEventListener("click", async () => {
+      const phrase = await invoke("suggest_passphrase", { words: 6 });
+      $("duress-new-pw").value = phrase;
+      $("duress-confirm-pw").value = phrase;
+      $("duress-new-pw").type = "text";
+      $("duress-confirm-pw").type = "text";
+    });
+
+    // Configure Duress (Tarn-Tresor) Vault
+    $("form-duress").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const errEl = $("duress-error");
+      errEl.classList.add("hidden");
+      const cur = $("duress-current-pw").value;
+      const dpw = $("duress-new-pw").value;
+      const conf = $("duress-confirm-pw").value;
+      const populateDecoys = $("duress-populate-decoys").checked;
+
+      if (dpw !== conf) {
+        errEl.textContent = "Die beiden Tarn-Passwörter stimmen nicht überein.";
+        errEl.classList.remove("hidden");
+        return;
+      }
+      const btn = $("btn-save-duress");
+      btn.disabled = true;
+      try {
+        await invoke("configure_duress_vault", {
+          currentPassword: cur,
+          duressPassword: dpw,
+          populateDecoys,
+        });
+        $("form-duress").reset();
+        $("duress-populate-decoys").checked = true;
+        await refreshStatus();
+        showToast("Tarn-Tresor (Duress-Slot) erfolgreich verschlüsselt eingerichtet!", "success");
+      } catch (err) {
+        errEl.textContent = String(err);
+        errEl.classList.remove("hidden");
+      } finally {
+        btn.disabled = false;
+      }
+    });
+
+    // Remove Duress Vault (overwrite with CSPRNG chaff)
+    $("btn-remove-duress").addEventListener("click", async () => {
+      try {
+        await invoke("remove_duress_vault");
+        await refreshStatus();
+        showToast("Tarn-Tresor spurlos entfernt und mit CSPRNG-Zufallsdaten überschrieben.", "info");
+      } catch (err) {
+        showToast(String(err), "error");
+      }
+    });
+
     // Close modals / drawers
     document.querySelectorAll("[data-close-drawer]").forEach((b) => b.addEventListener("click", closeEntryDrawer));
     $("drawer-backdrop").addEventListener("click", closeEntryDrawer);
@@ -1024,6 +1370,16 @@
     if (tauriEvent) {
       tauriEvent.listen("vault-auto-locked", () => {
         handleLockedState("Automatisch nach Inaktivität gesperrt — Schlüssel gezeroized.");
+      });
+      tauriEvent.listen("vault-usb-pulled", async () => {
+        handleLockedState("Dead-Man's Switch ausgelöst — USB-Key entfernt, Tresor & RAM sofort gesperrt!");
+        await refreshStatus();
+      });
+      tauriEvent.listen("usb-key-status", (ev) => {
+        if (state.status && !state.status.unlocked) {
+          state.status.usb_detected = ev.payload || null;
+          updateLockUsbPill(state.status, ev.payload || null);
+        }
       });
     }
 

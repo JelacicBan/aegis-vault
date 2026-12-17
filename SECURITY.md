@@ -79,23 +79,27 @@ Es wird **keine selbstgebaute Kryptografie** verwendet. Alle Primitive stammen a
 
 ---
 
-## 3. Binäres Vault-Format & Parser-Sicherheit
+## 3. Binäres Vault-Format (`v1` & `v2`) & Parser-Sicherheit
 
+### `VaultFormat v2` (Standard ab `v0.4.0`, voll rückwärtskompatibel zu `v1`)
 ```
-+----------------+---------------+-----------------+------------------+-------------------+---------------------+
-| Magic (8 B)    | Version (2 B) | HeaderLen (4 B) | Header (N B)     | PayloadLen (4 B)  | Ciphertext (M B)    |
-| "AEGISVLT"     | u16 LE = 1    | u32 LE <= 4096  | postcard bytes   | u32 LE <= 64 MiB  | XChaCha20-Poly1305  |
-+----------------+---------------+-----------------+------------------+-------------------+---------------------+
++------------+----------+-----------+----------------------+---------------+----------------+---------------+--------------------+
+| Magic (8B) | Ver (2B) | HLen (4B) | HeaderV2 (N B)       | PLenA (4B)    | CipherA (M B)  | PLenB (4B)    | CipherB (K B)      |
+| "AEGISVLT" | u16 = 2  | <= 4096   | Primary + SecSlot    | <= 64 MiB     | Primary AEAD   | <= 64 MiB     | Duress / Chaff     |
++------------+----------+-----------+----------------------+---------------+----------------+---------------+--------------------+
 ```
 
-- **Feste Größen im unauthentifizierten Header:** `VaultHeader` enthält keinerlei dynamische Strings oder Vektoren variabler Länge (`Option<RecoverySlot>` hat maximale Fixgröße).
+- **Indistinguishable Dual-Slot-Design (Tarn-Tresor):** `HeaderV2` enthält immer sowohl den `Primary`-Header als auch den fixen 128-Byte-`SecondaryKeySlot` (ohne `Option`-Tag oder `bool`-Flag). Ist kein Tarn-Tresor eingerichtet, sind `SecondaryKeySlot` und `CipherB` (8 KiB + 16 B Tag) mit CSPRNG-Zufallsdaten befüllt.
+- **8-KiB-Bucket-Padding:** Jeder `v2`-Payload wird vor der XChaCha20-Poly1305-Verschlüsselung als `[u32_le raw_len][postcard(VaultPayload)][CSPRNG-Padding]` auf volle 8-KiB-Blöcke aufgefüllt.
+- **Unabhängige AAD-Domänen:** `KEY-ENVELOPE`, `KEY-ENV-SEC!`, `PAYLOAD-ENV!`, `PAYLOAD-SEC!` und `RECOVERY-ENV` verhindern Slot-Swapping- und Cross-Slot-Angriffe und erlauben unabhängiges Aktualisieren beider Slots.
 - **Harte Grenzen:**
   - `MAX_HEADER_BYTES = 4_096`
-  - `MAX_PAYLOAD_BYTES = 64 * 1024 * 1024` (64 MiB)
+  - `MAX_PAYLOAD_BYTES = 64 * 1024 * 1024` (64 MiB pro Slot)
   - `MIN_CIPHERTEXT_BYTES = 16` (Poly1305 Tag)
   - `MAX_ENTRIES = 100_000`
-  - **Exact-EOF-Prüfung:** Nach `payload_ciphertext` dürfen keine überzähligen Bytes folgen.
+  - **Exact-EOF-Prüfung:** Nach dem letzten Ciphertext-Block dürfen keine überzähligen Bytes folgen.
 - **Serialisierung:** `postcard` (kompakt, deterministisch, ohne Self-Describing-Overhead, robust gegen Fuzzing).
+- **USB-Hardware-Key & Laufzeithärtung:** `AEGIS-KEY/aegis.key` bindet den 128-Bit `SecretKey` an die `vault_id` (inkl. verpflichtender Rücklese-Verifikation vor lokalem `secure_delete_file`), ein 500-ms-Watchdog erzwingt den **Dead-Man's Switch** bei USB-Abzug, Portable-Mode (`aegis-portable.marker`) nutzt ein ephemeres WebView2-Datenverzeichnis (beim Beenden gelöscht), und Windows **Privacy Shield** aktiviert `WDA_EXCLUDEFROMCAPTURE`.
 
 ---
 
