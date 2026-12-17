@@ -53,8 +53,9 @@ struct Cli {
     #[arg(long, global = true, env = "AEGIS_SECRET_KEY_PATH")]
     key_file: Option<PathBuf>,
 
+    /// Subcommand to run. Omit to launch the interactive TUI (or first-run setup wizard).
     #[command(subcommand)]
-    command: Commands,
+    command: Option<Commands>,
 }
 
 #[derive(Clone, Copy, ValueEnum)]
@@ -284,13 +285,63 @@ fn main() -> ExitCode {
     let vault_path = cli.vault.unwrap_or_else(default_vault_path);
     let key_path = cli.key_file.unwrap_or_else(|| default_key_path(&vault_path));
 
-    match dispatch(cli.command, &vault_path, &key_path) {
+    let is_zero_arg = cli.command.is_none();
+    let res = match cli.command {
+        Some(cmd) => dispatch(cmd, &vault_path, &key_path),
+        None => run_default_launch(&vault_path, &key_path),
+    };
+
+    match res {
         Ok(()) => ExitCode::SUCCESS,
         Err(err) => {
             eprintln!("Error: {err}");
+            if is_zero_arg {
+                let _ = prompt::prompt_text("\nPress Enter to exit...");
+            }
             ExitCode::FAILURE
         }
     }
+}
+
+/// Zero-argument smart entrypoint (ideal for double-clicking `aegis-vault.exe` on Windows 11):
+/// - If no vault exists yet, runs a guided interactive setup wizard and opens the TUI.
+/// - If a vault already exists, launches the interactive TUI directly.
+fn run_default_launch(vault_path: &Path, key_path: &Path) -> Result<(), VaultError> {
+    if !vault_path.exists() {
+        println!("==================================================================");
+        println!("  Welcome to Aegis Vault — Offline Zero-Knowledge Password Manager");
+        println!("==================================================================");
+        println!("No vault found yet. Let's create your encrypted local vault!");
+        println!();
+        println!("  Vault location:      {}", vault_path.display());
+        println!("  128-bit Secret Key:  {}", key_path.display());
+        println!();
+        let suggest = prompt::prompt_text(
+            "Would you like a suggested 6-word EFF Diceware Master Passphrase? [y/N]: ",
+        )?;
+        if matches!(suggest.trim().to_lowercase().as_str(), "y" | "yes") {
+            let suggestion = generate_diceware_passphrase(6, "-")?;
+            println!();
+            println!("  Suggested Master Passphrase (write it down safely):");
+            println!("    {}", suggestion.as_str());
+            println!();
+        }
+
+        dispatch(
+            Commands::Init {
+                min_kdf: false,
+                no_recovery: false,
+            },
+            vault_path,
+            key_path,
+        )?;
+        println!();
+        let _ = prompt::prompt_text(
+            "IMPORTANT: Save your Secret Key & Recovery Code above, then press Enter to open Aegis Vault...",
+        )?;
+    }
+
+    tui::run_tui(vault_path, Some(key_path))
 }
 
 #[allow(clippy::too_many_lines)]

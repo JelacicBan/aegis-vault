@@ -2,6 +2,8 @@
 /fuzz/target
 /fuzz/corpus
 /fuzz/artifacts
+/dist/aegis-vault-windows-x86_64.exe
+/dist/aegis-vault-linux-x86_64
 *.aegis
 *.aegis.bak
 *.lockstate

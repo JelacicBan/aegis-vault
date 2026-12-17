@@ -30,6 +30,8 @@ enum Screen {
     AddEntry,
     Generator,
     Audit,
+    Help,
+    ConfirmDelete,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -489,6 +491,33 @@ fn run_event_loop(
                             }
                         }
                     }
+                    KeyCode::Char('u') => {
+                        let copied = app
+                            .selected_entry()
+                            .map(|e| (e.title.clone(), Zeroizing::new(e.username.clone())));
+                        if let Some((title, user)) = copied {
+                            match ClipboardGuard::copy_secret(
+                                &user,
+                                Duration::from_secs(DEFAULT_CLIPBOARD_CLEAR_SECS),
+                            ) {
+                                Ok(guard) => {
+                                    app.clipboard_guard = Some(guard);
+                                    app.status_message = format!(
+                                        "Copied username for `{title}` (auto-clear in {DEFAULT_CLIPBOARD_CLEAR_SECS}s)."
+                                    );
+                                }
+                                Err(e) => app.status_message = format!("Clipboard error: {e}"),
+                            }
+                        }
+                    }
+                    KeyCode::Char('d') => {
+                        if app.selected_entry().is_some() {
+                            app.screen = Screen::ConfirmDelete;
+                        }
+                    }
+                    KeyCode::Char('?') => {
+                        app.screen = Screen::Help;
+                    }
                     KeyCode::Char('a') => {
                         app.add_form.clear();
                         app.screen = Screen::AddEntry;
@@ -617,8 +646,34 @@ fn run_event_loop(
                 }
                 _ => {}
             },
-            Screen::Audit => match key.code {
-                KeyCode::Esc | KeyCode::Char('q') | KeyCode::Enter => {
+            Screen::Audit | Screen::Help => match key.code {
+                KeyCode::Esc | KeyCode::Char('q' | '?') | KeyCode::Enter => {
+                    app.screen = Screen::Main;
+                }
+                _ => {}
+            },
+            Screen::ConfirmDelete => match key.code {
+                KeyCode::Char('y' | 'Y') => {
+                    let target_id = app.selected_entry().map(VaultEntry::id_hex);
+                    if let Some(id_hex) = target_id {
+                        if let Some(ref mut v) = app.vault {
+                            if v.payload_mut().delete_entry(&id_hex).is_ok() {
+                                match v.seal().and_then(|f| save_vault_atomic(app.vault_path, &f)) {
+                                    Ok(()) => {
+                                        let count = app.filtered_indices().len();
+                                        app.list_state
+                                            .select(if count > 0 { Some(0) } else { None });
+                                        app.set_status("Entry deleted and vault saved atomically.");
+                                    }
+                                    Err(e) => app.status_message = format!("Save failed: {e}"),
+                                }
+                            }
+                        }
+                    }
+                    app.screen = Screen::Main;
+                }
+                KeyCode::Esc | KeyCode::Char('n' | 'N') => {
+                    app.set_status("Delete cancelled.");
                     app.screen = Screen::Main;
                 }
                 _ => {}
@@ -642,6 +697,14 @@ fn draw_ui(f: &mut Frame<'_>, app: &mut TuiApp<'_>) {
         Screen::Audit => {
             draw_main_screen(f, app);
             draw_audit_modal(f, app);
+        }
+        Screen::Help => {
+            draw_main_screen(f, app);
+            draw_help_modal(f);
+        }
+        Screen::ConfirmDelete => {
+            draw_main_screen(f, app);
+            draw_confirm_delete_modal(f, app);
         }
     }
 }
@@ -818,7 +881,7 @@ fn draw_main_screen(f: &mut Frame<'_>, app: &mut TuiApp<'_>) {
     f.render_widget(detail, body[1]);
 
     let footer = Paragraph::new(
-        " j/k:Move | /:Search | f:Favorites | r:Reveal | c:Copy(15s) | t:TOTP | a:Add | g:Gen | A:Audit | l:Lock | q:Quit ",
+        " j/k:Move | /:Search | r:Reveal | c:CopyPW | u:CopyUser | t:TOTP | a:Add | d:Del | g:Gen | A:Audit | l:Lock | ?:Help | q:Quit ",
     )
     .block(Block::default().borders(Borders::ALL));
     f.render_widget(footer, chunks[2]);
@@ -933,6 +996,67 @@ fn draw_audit_modal(f: &mut Frame<'_>, app: &TuiApp<'_>) {
                 .borders(Borders::ALL)
                 .title(" Offline Password Audit "),
         )
+        .wrap(Wrap { trim: false });
+    f.render_widget(modal, area);
+}
+
+fn draw_help_modal(f: &mut Frame<'_>) {
+    let area = centered_rect(68, 66, f.area());
+    f.render_widget(Clear, area);
+
+    let lines = vec![
+        Line::from(Span::styled(
+            "Keyboard Shortcuts",
+            Style::default()
+                .fg(Color::Cyan)
+                .add_modifier(Modifier::BOLD),
+        )),
+        Line::from(""),
+        Line::from("  j / k or ↑ / ↓   Navigate entries"),
+        Line::from("  /                Search entries (Esc/Enter to exit search)"),
+        Line::from("  f                Toggle favorites-only filter"),
+        Line::from("  r                Reveal / mask password"),
+        Line::from("  c                Copy password (auto-clears after 15s)"),
+        Line::from("  u                Copy username (auto-clears after 15s)"),
+        Line::from("  t                Copy current RFC 6238 TOTP code"),
+        Line::from("  a                Add new entry"),
+        Line::from("  d                Delete selected entry (with confirmation)"),
+        Line::from("  g                Open CSPRNG / EFF Diceware generator"),
+        Line::from("  A                Run offline password security audit"),
+        Line::from("  l                Lock vault immediately & zeroize RAM"),
+        Line::from("  ?                Show / close this help"),
+        Line::from("  q                Lock and quit"),
+        Line::from(""),
+        Line::from("Press Esc, Enter, or ? to close."),
+    ];
+
+    let modal = Paragraph::new(lines)
+        .block(Block::default().borders(Borders::ALL).title(" Help "))
+        .wrap(Wrap { trim: false });
+    f.render_widget(modal, area);
+}
+
+fn draw_confirm_delete_modal(f: &mut Frame<'_>, app: &TuiApp<'_>) {
+    let area = centered_rect(56, 30, f.area());
+    f.render_widget(Clear, area);
+
+    let title = app.selected_entry().map_or("(none)", |e| e.title.as_str());
+    let lines = vec![
+        Line::from(Span::styled(
+            "Confirm Permanent Deletion",
+            Style::default()
+                .fg(Color::LightRed)
+                .add_modifier(Modifier::BOLD),
+        )),
+        Line::from(""),
+        Line::from(format!("Delete entry `{title}`?")),
+        Line::from("(Previous vault version is still saved in .bak)"),
+        Line::from(""),
+        Line::from("Press `y` to delete, or `n` / Esc to cancel."),
+    ];
+
+    let modal = Paragraph::new(lines)
+        .block(Block::default().borders(Borders::ALL).title(" Delete "))
         .wrap(Wrap { trim: false });
     f.render_widget(modal, area);
 }

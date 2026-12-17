@@ -1,135 +1,121 @@
-# Aegis Vault — Lokaler Zero-Knowledge-Passwort-Manager (Rust)
+# Aegis Vault — Local Offline-First Zero-Knowledge Password Manager
 
-**Aegis Vault** ist ein lokaler, offline-first Zero-Knowledge-Passwort-Manager für **Windows 11** (portabel auf Linux und macOS) mit Kommandozeile (CLI) und tastaturgesteuerter Terminal-Oberfläche (TUI).
+**Aegis Vault** ist ein lokaler, offline-first Zero-Knowledge-Passwort-Manager in Rust für **Windows 11**, **Linux** und **macOS** mit interaktiver Terminal-UI (TUI) und Kommandozeile (CLI).
 
-- **Kein Cloud-Zwang, keine Telemetrie, keine Netzwerkzugriffe** im Normalbetrieb.
-- **2-Faktor-Schlüsselableitung:** Master-Passwort (Argon2id, >= 64 MiB, kalibriert auf 0,5–1 s) + getrennt gespeicherter **128-Bit Secret Key** (kombiniert per HKDF-SHA256).
-- **Zweistufige XChaCha20-Poly1305-Verschlüsselung** mit 192-Bit-Zufallsnonces und authentifiziertem Header (AAD).
-- **Laufzeithärtung:** `VirtualLock`/`mlock`, Core-/Crash-Dump-Sperre, Auto-Lock (Standard 2 Min.), privates Windows-11-Clipboard (kein Verlauf/Cloud-Sync, 15 s Auto-Clear), persistente Brute-Force-Bremse.
+- **Sofort startklar:** Einfach `aegis-vault.exe` herunterladen und doppelklicken — der integrierte Einrichtungsassistent legt den Vault an und öffnet direkt die TUI.
+- **Zero-Knowledge & Offline-First:** Kein Cloud-Zwang, keine Telemetrie, keinerlei Netzwerkzugriffe im Normalbetrieb (optionaler HIBP k-Anonymity Breach-Check standardmäßig AUS).
+- **Kryptografie auf Höchststandard:** Argon2id (auf dem Gerät kalibriert, mind. 64 MiB / 3 Iterationen / 4 Lanes) + getrennt gespeicherter **128-Bit Secret Key** (HKDF-SHA256) + zweistufiges **XChaCha20-Poly1305** (192-Bit-Zufallsnonces, Header als AAD).
+- **Laufzeithärtung:** `VirtualLock`/`mlock`, Core-/Crash-Dump-Sperre, Auto-Lock (Standard 2 Min.), Windows-11-Clipboard-Schutz (kein Verlauf/Cloud-Sync, 15 s Auto-Clear), persistente Brute-Force-Bremse.
 
-Weitere Details: [THREAT_MODEL.md](THREAT_MODEL.md) · [SECURITY.md](SECURITY.md) · [DEPENDENCIES.md](DEPENDENCIES.md)
+Dokumentation: [THREAT_MODEL.md](THREAT_MODEL.md) · [SECURITY.md](SECURITY.md) · [DEPENDENCIES.md](DEPENDENCIES.md)
 
 ---
 
-## 1. Installation & Start unter Windows 11
+## 30-Sekunden-Schnellstart (Easy Install)
 
-### Fertige `.exe` nutzen (empfohlen)
-Die kompilierte Windows-11-Release-Binärdatei (x86_64) liegt im Ordner `dist/`:
-
+### Option A: Windows 11 — 1-Zeilen-Installer (empfohlen, inkl. SHA-256-Prüfung, PATH & Startmenü)
+In **PowerShell** einfügen:
 ```powershell
-# In Windows Terminal / PowerShell im Projektordner ausführen:
-.\dist\aegis-vault.exe --help
+irm https://raw.githubusercontent.com/JelacicBan/aegis-vault/main/install.ps1 | iex
+```
+Danach einfach **„Aegis Vault“ im Startmenü** anklicken oder `aegis-vault` im Terminal eintippen!
+
+### Option B: Windows 11 — Direkt-Download (Portable `.exe`, ohne Installation)
+1. Lade `aegis-vault-windows-x86_64.exe` aus den [GitHub Releases](https://github.com/JelacicBan/aegis-vault/releases/latest) herunter (oder nutze `dist/aegis-vault.exe` aus diesem Repository).
+2. **Doppelklick** auf die `.exe` — beim ersten Start führt dich der Assistent durch die Erstellung (inkl. optionaler 6-Wort-EFF-Diceware-Passphrase), danach öffnet sich direkt die TUI!
+
+### Option C: Linux (x86_64) — 1-Zeilen-Installer (inkl. SHA-256-Prüfung)
+```bash
+curl -fsSL https://raw.githubusercontent.com/JelacicBan/aegis-vault/main/install.sh | sh
+aegis-vault
 ```
 
-Optional in einen Ordner im `PATH` kopieren (z. B. `%LOCALAPPDATA%\Programs\aegis-vault\`), danach steht `aegis-vault` systemweit zur Verfügung.
-
-### Selbst kompilieren (Windows / Linux / macOS)
-Voraussetzung: Rust Stable (`rust-toolchain.toml` pinnt die exakte Version).
-
+### Option D: Selbst aus dem Quellcode bauen
 ```bash
+git clone https://github.com/JelacicBan/aegis-vault.git
+cd aegis-vault
 cargo build --release
-# Linux/macOS Binary: target/release/aegis-vault
-# Windows Binary:     target/release/aegis-vault.exe
 ```
 
-Cross-Compile für Windows 11 unter Linux (mit `mingw-w64` und `x86_64-pc-windows-gnu`):
+---
+
+## Bedienung
+
+### Interaktive TUI (Standard bei Start ohne Argumente)
+```bash
+aegis-vault          # Startet Erst-Einrichtung (falls kein Vault existiert) oder direkt die TUI
+aegis-vault tui      # Öffnet explizit die TUI
+```
+
+| Taste | Aktion |
+|---|---|
+| `j` / `k` oder `↑` / `↓` | Durch Einträge navigieren |
+| `/` | Suchen |
+| `f` | Nur Favoriten anzeigen |
+| `r` | Passwort ein-/ausblenden (standardmäßig maskiert) |
+| `c` | Passwort kopieren (15 s Auto-Clear, ohne Windows History/Cloud) |
+| `u` | Benutzername kopieren (15 s Auto-Clear) |
+| `t` | Aktuellen RFC-6238-TOTP-Code kopieren |
+| `a` | Neuen Eintrag anlegen |
+| `d` | Ausgewählten Eintrag löschen (mit Bestätigung) |
+| `g` | CSPRNG-Passwort- & EFF-Diceware-Generator |
+| `A` | Offline-Passwort-Audit (schwach, doppelt, alt) |
+| `l` | Sofort sperren & alle Schlüssel im RAM löschen (`zeroize`) |
+| `?` | Tastenkürzel-Hilfe ein-/ausblenden |
+| `q` | Sperren und beenden |
+
+### CLI-Kurzreferenz
+Standardpfade (überschreibbar via `--vault` / `AEGIS_VAULT_PATH` und `--key-file` / `AEGIS_SECRET_KEY_PATH`):
+- **Windows:** `%APPDATA%\aegis-vault\vault.aegis` & `vault.key`
+- **Linux/macOS:** `~/.aegis-vault/vault.aegis` & `vault.key`
 
 ```bash
-cargo build --release --target x86_64-pc-windows-gnu
+# Vault manuell initialisieren
+aegis-vault init
+
+# Eintrag hinzufügen (Passwort & TOTP werden sicher ohne Echo abgefragt — niemals in argv!)
+aegis-vault add --title "GitHub" --username "alice@example.com" --url "https://github.com" --tags "dev,work" --with-totp --favorite --generate
+
+# Suchen & Auflisten
+aegis-vault list --search "git" --tag "dev" --favorites
+
+# Eintrag abrufen (Passwort maskiert; --copy oder --reveal optional)
+aegis-vault get "GitHub" --totp
+aegis-vault get "GitHub" --copy
+
+# Passwort ändern (altes Passwort bleibt verschlüsselt im Verlauf)
+aegis-vault edit "GitHub" --update-password --generate
+
+# Passwort / EFF-Diceware erzeugen
+aegis-vault gen --length 32
+aegis-vault gen --diceware --words 6
+
+# Interaktive Sitzung mit 2-Minuten Auto-Lock
+aegis-vault unlock
+aegis-vault lock
+
+# Offline-Audit & optionaler HIBP k-Anonymity Breach-Check (Opt-In)
+aegis-vault audit
+aegis-vault audit --breach-check
+
+# Schlüsselverwaltung & Notfall-Recovery
+aegis-vault change-master          # Master-Passwort wechseln ohne Neuverschlüsselung der Einträge
+aegis-vault rotate-key --new-recovery
+aegis-vault recover                # Einmaligen Recovery-Code einlösen
+
+# Export & Import (verschlüsselt oder Bitwarden/KeePass CSV)
+aegis-vault export -o backup.aegis
+aegis-vault import -i backup.aegis --format encrypted
+aegis-vault import -i bitwarden.csv --format bitwarden
+aegis-vault import -i keepass.csv --format keepass
+aegis-vault export -o danger.json --plaintext   # Nur mit Warnung + doppelter Bestätigung!
 ```
 
 ---
 
-## 2. Schnellstart & Bedienung
+## Backup- & Sicherheits-Empfehlungen
 
-Standardpfade (überschreibbar mit `--vault` / `AEGIS_VAULT_PATH` und `--key-file` / `AEGIS_SECRET_KEY_PATH`):
-- **Windows:** `%APPDATA%\aegis-vault\vault.aegis` und `%APPDATA%\aegis-vault\vault.key`
-- **Linux/macOS:** `~/.aegis-vault/vault.aegis` und `~/.aegis-vault/vault.key`
-
-### Vault initialisieren (`init`)
-```powershell
-.\dist\aegis-vault.exe init
-```
-- Kalibriert Argon2id automatisch auf Ihrer Maschine (Ziel ~0,5–1,0 s, mindestens 64 MiB / 3 Iterationen / 4 Lanes).
-- Erzwingt ein starkes Master-Passwort (mind. 14 Zeichen, `zxcvbn`-Score 4/4).
-- Erzeugt den **128-Bit Secret Key** sowie einen **einmaligen druckbaren Recovery-Code**.
-
-### Einträge verwalten (CLI)
-```powershell
-# Eintrag anlegen (Passwort & optionales TOTP-Secret sicher ohne Echo eingeben oder --generate nutzen)
-.\dist\aegis-vault.exe add --title "GitHub" --username "alice@example.com" --url "https://github.com" --tags "dev,work" --with-totp --favorite --generate
-
-# Einträge auflisten und filtern
-.\dist\aegis-vault.exe list
-.\dist\aegis-vault.exe list --search "git" --tag "dev" --favorites
-
-# Eintrag abrufen (Passwort ist standardmäßig maskiert!)
-.\dist\aegis-vault.exe get "GitHub"
-.\dist\aegis-vault.exe get "GitHub" --copy          # Kopiert ins Clipboard (Auto-Clear nach 15 s)
-.\dist\aegis-vault.exe get "GitHub" --reveal --totp # Zeigt Passwort + aktuellen TOTP-Code
-
-# Eintrag bearbeiten (altes Passwort bleibt verschlüsselt im Verlauf erhalten)
-.\dist\aegis-vault.exe edit "GitHub" --update-password --generate
-```
-
-### Interaktive Sitzung (`unlock` / `lock`) & TUI (`tui`)
-```powershell
-# Interaktive Zero-Knowledge-CLI-Sitzung mit 2-Minuten Auto-Lock
-.\dist\aegis-vault.exe unlock
-
-# Sperren / Zwischenablage leeren
-.\dist\aegis-vault.exe lock
-
-# Tastaturgesteuerte Terminal-UI (ratatui + crossterm)
-.\dist\aegis-vault.exe tui
-```
-
-**TUI-Tastenkürzel:** `j/k` oder Pfeile navigieren · `/` Suche · `f` Favoriten · `r` Passwort ein-/ausblenden · `c` Passwort kopieren (15 s Auto-Clear) · `t` TOTP kopieren · `a` neuer Eintrag · `g` Generator (Random/EFF-Diceware) · `A` Passwort-Audit · `l` sofort sperren & RAM löschen · `q` beenden.
-
-### Passwort-Generator, Audit & optionaler Breach-Check
-```powershell
-# CSPRNG-Passwort (12-128 Zeichen)
-.\dist\aegis-vault.exe gen --length 32
-
-# EFF-Diceware-Passphrase (offizielle 7.776-Wort-Liste)
-.\dist\aegis-vault.exe gen --diceware --words 6
-
-# Offline-Passwort-Audit (schwache, doppelte, alte Passwörter)
-.\dist\aegis-vault.exe audit
-
-# Optionaler HIBP k-Anonymity Breach-Check (standardmäßig AUS, fragt explizit nach Zustimmung)
-.\dist\aegis-vault.exe audit --breach-check
-```
-
-### Schlüsselverwaltung, Export & Import
-```powershell
-# Master-Passwort ändern (ohne Neuverschlüsselung der Einträge!)
-.\dist\aegis-vault.exe change-master
-
-# Vault-Key rotieren (verschlüsselt alle Einträge mit neuem 256-Bit-Schlüssel)
-.\dist\aegis-vault.exe rotate-key --new-recovery
-
-# Notfall-Wiederherstellung mit einmaligem Recovery-Code (Code wird danach vernichtet)
-.\dist\aegis-vault.exe recover
-
-# Verschlüsselter Export / Import
-.\dist\aegis-vault.exe export -o backup.aegis
-.\dist\aegis-vault.exe import -i backup.aegis --format encrypted
-
-# CSV-Import (Bitwarden / KeePass)
-.\dist\aegis-vault.exe import -i bitwarden_export.csv --format bitwarden
-.\dist\aegis-vault.exe import -i keepass_export.csv --format keepass
-
-# Klartext-Export (NUR mit Warnung und doppelter Bestätigung!)
-.\dist\aegis-vault.exe export -o danger.json --plaintext
-```
-
----
-
-## 3. Backup- und Sicherheits-Empfehlungen
-
-1. **Trennung von Vault und Secret Key:** Sichern Sie `vault.aegis` regelmäßig (z. B. externes Laufwerk / verschlüsseltes Backup), aber bewahren Sie `vault.key` (den 128-Bit Secret Key) **getrennt** von der Vault-Datei auf (z. B. Ausdruck im Tresor oder zweiter USB-Stick). Ein gestohlener Vault allein ist nutzlos.
-2. **Recovery-Code ausdrucken:** Drucken Sie den bei `init` angezeigten einmaligen Recovery-Code aus und bewahren Sie ihn offline an einem sicheren Ort auf. Nach einmaliger Nutzung verfällt er automatisch.
-3. **Automatisches lokales Backup:** Bei jedem Schreibvorgang erstellt Aegis Vault atomar eine Sicherung der Vorgängerversion (`vault.aegis.bak`).
-4. **Windows-11-Festplattenverschlüsselung:** Aktivieren Sie **BitLocker** (Schutz vor Ruhezustands-Abbildern in `hiberfil.sys`) und nutzen Sie den Auto-Lock.
-5. **Keine Klartext-Reste:** Falls Sie ausnahmsweise einen CSV-Import oder Klartext-Export durchgeführt haben, löschen Sie die Klartextdatei anschließend unverzüglich.
+1. **Vault und 128-Bit Secret Key getrennt sichern:** Sichere `vault.aegis` regelmäßig, aber bewahre `vault.key` **getrennt** davon auf (z. B. Ausdruck im Tresor oder zweiter USB-Stick). Eine gestohlene Vault-Datei allein genügt nicht.
+2. **Recovery-Code offline aufbewahren:** Drucke den bei der Einrichtung angezeigten einmaligen Recovery-Code aus. Nach einmaliger Nutzung verfällt er automatisch.
+3. **Automatisches Backup:** Vor jedem Schreibvorgang sichert Aegis Vault atomar die Vorgängerversion in `vault.aegis.bak`.
+4. **Festplattenverschlüsselung aktivieren:** Nutze BitLocker (Windows 11), FileVault (macOS) bzw. LUKS (Linux), da `VirtualLock`/`mlock` nicht gegen Ruhezustand (`hiberfil.sys`) schützt.

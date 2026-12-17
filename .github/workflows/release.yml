@@ -1,0 +1,55 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  build-linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - run: cargo build --release
+      - run: cp target/release/aegis-vault aegis-vault-linux-x86_64
+      - uses: actions/upload-artifact@v4
+        with:
+          name: aegis-vault-linux-x86_64
+          path: aegis-vault-linux-x86_64
+
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - run: cargo build --release
+      - run: Copy-Item target\release\aegis-vault.exe aegis-vault-windows-x86_64.exe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: aegis-vault-windows-x86_64.exe
+          path: aegis-vault-windows-x86_64.exe
+
+  publish:
+    needs: [build-linux, build-windows]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+      - name: Generate SHA256SUMS.txt
+        working-directory: release-assets
+        run: sha256sum aegis-vault-windows-x86_64.exe aegis-vault-linux-x86_64 > SHA256SUMS.txt
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release create "${GITHUB_REF_NAME}" \
+            release-assets/aegis-vault-windows-x86_64.exe \
+            release-assets/aegis-vault-linux-x86_64 \
+            release-assets/SHA256SUMS.txt \
+            --generate-notes
