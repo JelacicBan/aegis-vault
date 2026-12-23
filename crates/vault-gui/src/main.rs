@@ -1804,31 +1804,44 @@ async fn get_emergency_kit(
 #[allow(clippy::needless_pass_by_value)]
 fn open_entry_url(url: String) -> Result<(), String> {
     let trimmed = url.trim();
-    if !(trimmed.starts_with("https://") || trimmed.starts_with("http://")) {
-        return Err("Aus Sicherheitsgründen dürfen nur https:// oder http:// URLs geöffnet werden.".to_owned());
+    if trimmed.is_empty() {
+        return Err("URL ist leer / URL is empty.".to_owned());
     }
-    if trimmed.chars().any(|c| c.is_control() || c == '"' || c == '`' || c == '&' || c == '|' || c == ';') {
-        return Err("URL enthält unzulässige Zeichen.".to_owned());
+    let normalized = if trimmed.starts_with("https://") || trimmed.starts_with("http://") {
+        trimmed.to_owned()
+    } else if !trimmed.contains("://") && !trimmed.contains(':') && trimmed.contains('.') {
+        format!("https://{trimmed}")
+    } else {
+        return Err(
+            "Nur https:// oder http:// URLs erlaubt / Only https:// or http:// URLs are allowed."
+                .to_owned(),
+        );
+    };
+    if normalized
+        .chars()
+        .any(|c| c.is_control() || c.is_whitespace() || matches!(c, '"' | '\'' | '`' | '<' | '>'))
+    {
+        return Err("URL enthält unzulässige Zeichen / URL contains invalid characters.".to_owned());
     }
 
     #[cfg(target_os = "windows")]
     {
         std::process::Command::new("rundll32")
-            .args(["url.dll,FileProtocolHandler", trimmed])
+            .args(["url.dll,FileProtocolHandler", &normalized])
             .spawn()
             .map_err(|e| format!("Browser konnte nicht geöffnet werden: {e}"))?;
     }
     #[cfg(target_os = "macos")]
     {
         std::process::Command::new("open")
-            .arg(trimmed)
+            .arg(&normalized)
             .spawn()
             .map_err(|e| format!("Browser konnte nicht geöffnet werden: {e}"))?;
     }
     #[cfg(all(unix, not(target_os = "macos")))]
     {
         std::process::Command::new("xdg-open")
-            .arg(trimmed)
+            .arg(&normalized)
             .spawn()
             .map_err(|e| format!("Browser konnte nicht geöffnet werden: {e}"))?;
     }
