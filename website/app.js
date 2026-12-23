@@ -10,6 +10,7 @@
 
   const DICT = {
     de: {
+      "meta.title": "Aegis Vault — Offline Zero-Knowledge Passwort-Manager & USB-Hardware-Tresor",
       "nav.features": "Top-Secret Features",
       "nav.compare": "Vergleich",
       "nav.pricing": "Preise",
@@ -22,9 +23,21 @@
       "hero.ctaPro": "Pro Lifetime — 29 €",
       "hero.meta": "Open-Source-Krypto · Keine Telemetrie · Keine monatlichen Gebühren ·",
       "hero.checksums": "MSI, Portable & SHA-256 Prüfsummen",
+      "mock.title": "Aegis Vault v1.0.0 — Top-Secret-Modus",
+      "mock.all": "Alle Einträge",
+      "mock.fav": "Favoriten",
+      "mock.audit": "Sicherheits-Audit",
+      "mock.lock": "Sperren · 01:58",
+      "mock.pw": "PASSWORT",
+      "mock.strong": "Sehr stark · 4/4",
+      "mock.chipShield": "✓ Anti-Screenshot AN",
+      "mock.chipDms": "✓ Dead-Man's Switch < 1s",
+      "mock.chipDuress": "✓ Tarn-Tresor bereit",
+      "trust.kdfTitle": "Argon2id + 128-Bit Secret Key",
       "trust.kdf": "Hardware-kalibriert + HKDF-SHA256",
       "trust.aead": "192-Bit Zufallsnonce pro Schreibvorgang",
       "trust.rust": "Memory-safe Core + Zeroize + VirtualLock",
+      "trust.licenseTitle": "100 % Offline Ed25519-Lizenz",
       "trust.license": "Kein Lizenzserver · Kein Tracking · Kein Abo",
       "feat.tag": "SICHERHEIT OHNE KOMPROMISSE",
       "feat.title": "Gebaut für den Alltag. Gehärtet für Top-Secret-Ansprüche.",
@@ -50,6 +63,18 @@
       "cmp.shield": "Windows Anti-Screenshot Privacy Shield",
       "cmp.duress": "Tarn-Tresor (Dual-Slot Duress Vault)",
       "cmp.ui": "Moderne Desktop-UI & 1-Klick-Setup",
+      "cmp.v.aegisPrice": "29 € einmalig (Lifetime)",
+      "cmp.v.1pPrice": "~36 € / Jahr (Abo)",
+      "cmp.v.dlPrice": "~60 € / Jahr (Abo)",
+      "cmp.v.free": "Kostenlos",
+      "cmp.v.yes": "✓ Ja",
+      "cmp.v.no": "✗ Nein",
+      "cmp.v.cloudReq": "✗ Cloud-Pflicht",
+      "cmp.v.usbYes": "✓ Integriert (< 1s)",
+      "cmp.v.manualKey": "~ Manuelle Keyfile",
+      "cmp.v.wdaYes": "✓ Ja (WDA)",
+      "cmp.v.duressYes": "✓ Ja (Vault v2)",
+      "cmp.v.qtUi": "~ Klassische Qt-UI",
       "price.tag": "FAIRES OPEN-CORE-MODELL",
       "price.title": "Einmal kaufen. Für immer besitzen. Zero-Lockout-Garantie.",
       "price.sub": "Kein Abo, kein Online-Aktivierungszwang, keine Kundenkonten. Dein Pro-Schlüssel wird lokal per Ed25519-Signatur verifiziert.",
@@ -82,13 +107,21 @@
       "faq.a3": "Neue Indie-Software ohne teures EV-Code-Signing-Zertifikat zeigt unter Windows gelegentlich „Windows hat Ihren PC geschützt“. Der komplette Quellcode liegt offen auf GitHub, und jede Release-Datei ist über SHA256SUMS.txt reproduzierbar überprüfbar.",
       "faq.q4": "Kann ich Aegis Vault auch ganz normal ohne USB-Stick benutzen?",
       "faq.a4": "Ja! Der Standard-Modus funktioniert komplett ohne USB-Stick genau wie jeder moderne Desktop-Passwort-Manager. USB-Hardware-Key, Portable USB und Tarn-Tresor sind jederzeit optional zuschaltbar und wieder rückgängig machbar.",
+      "footer.tag": "Offline Zero-Knowledge Passwort-Manager",
+      "footer.sub": "Entwickelt in Rust · Argon2id · XChaCha20-Poly1305 · Ed25519 Offline-Lizenzen",
       "footer.legal": "Impressum & Datenschutz",
+      "legal.title": "Impressum & Datenschutz",
+      "legal.imprintHead": "Angaben gemäß § 5 DDG (Vor Veröffentlichung ausfüllen)",
+      "legal.privacyHead": "Datenschutzerklärung (DSGVO)",
+      "legal.p1": "Diese Website verzichtet vollständig auf Cookies, Analyse-Skripte, externe Webfonts und Tracking-Pixel. Beim Besuch werden ausschließlich technisch notwendige Server-Logdaten durch den Hosting-Anbieter verarbeitet.",
+      "legal.p2": "Die Desktop-Software Aegis Vault arbeitet vollständig lokal und offline (Zero-Knowledge). Es werden keinerlei Passwörter, Telemetrie- oder Lizenzdaten an unsere Server übermittelt. Der Kauf von Pro-Lizenzen erfolgt über unseren externen Zahlungsdienstleister (Merchant of Record, z. B. Lemon Squeezy / Paddle), der die Rechnungsstellung und Umsatzsteuerabwicklung übernimmt.",
       "chk.title": "Aegis Vault Pro — Lifetime-Lizenz (29 €)",
       "chk.desc": "Nach dem Kauf erhältst du sofort deinen offline verifizierten Ed25519-Lizenzschlüssel (AEGIS-PRO-...) per E-Mail. Kopiere ihn in Aegis Vault unter USB & Top-Secret — fertig, kein Konto und kein Internet nötig.",
       "chk.hint": "Hinweis für den Betreiber: Trage deinen Lemon-Squeezy- oder Gumroad-Checkout-Link in website/app.js (Konstante CHECKOUT_URL) ein, damit dieser Button direkt zur Kasse weiterleitet.",
       "chk.dl": "Zuerst Aegis Vault kostenlos laden",
     },
     en: {
+      "meta.title": "Aegis Vault — Offline Zero-Knowledge Password Manager & USB Hardware Vault",
       "nav.features": "Top-Secret Features",
       "nav.compare": "Compare",
       "nav.pricing": "Pricing",
@@ -101,9 +134,21 @@
       "hero.ctaPro": "Get Pro Lifetime — €29",
       "hero.meta": "Open-Source Crypto · Zero Telemetry · No Monthly Subscriptions ·",
       "hero.checksums": "MSI, Portable & SHA-256 Checksums",
+      "mock.title": "Aegis Vault v1.0.0 — Top-Secret Mode",
+      "mock.all": "All Items",
+      "mock.fav": "Favorites",
+      "mock.audit": "Security Audit",
+      "mock.lock": "Lock · 01:58",
+      "mock.pw": "PASSWORD",
+      "mock.strong": "Very strong · 4/4",
+      "mock.chipShield": "✓ Anti-Screenshot ON",
+      "mock.chipDms": "✓ Dead-Man's Switch < 1s",
+      "mock.chipDuress": "✓ Duress Vault ready",
+      "trust.kdfTitle": "Argon2id + 128-Bit Secret Key",
       "trust.kdf": "Hardware-calibrated + HKDF-SHA256",
       "trust.aead": "192-bit random nonce per write",
       "trust.rust": "Memory-safe Core + Zeroize + VirtualLock",
+      "trust.licenseTitle": "100% Offline Ed25519 License",
       "trust.license": "No license server · No tracking · No subscription",
       "feat.tag": "UNCOMPROMISING SECURITY",
       "feat.title": "Built for everyday speed. Hardened for Top-Secret security.",
@@ -129,6 +174,18 @@
       "cmp.shield": "Windows Anti-Screenshot Privacy Shield",
       "cmp.duress": "Duress Vault (Dual-Slot Plausible Deniability)",
       "cmp.ui": "Modern Desktop UI & 1-Click Installer",
+      "cmp.v.aegisPrice": "€29 one-time (Lifetime)",
+      "cmp.v.1pPrice": "~€36 / year (Subscription)",
+      "cmp.v.dlPrice": "~€60 / year (Subscription)",
+      "cmp.v.free": "Free",
+      "cmp.v.yes": "✓ Yes",
+      "cmp.v.no": "✗ No",
+      "cmp.v.cloudReq": "✗ Cloud required",
+      "cmp.v.usbYes": "✓ Built-in (< 1s)",
+      "cmp.v.manualKey": "~ Manual keyfile",
+      "cmp.v.wdaYes": "✓ Yes (WDA)",
+      "cmp.v.duressYes": "✓ Yes (Vault v2)",
+      "cmp.v.qtUi": "~ Classic Qt UI",
       "price.tag": "FAIR OPEN-CORE MODEL",
       "price.title": "Pay once. Own it forever. Zero-Lockout Guarantee.",
       "price.sub": "No subscription, no online activation servers, no user accounts. Your Pro key is verified locally with Ed25519 cryptography.",
@@ -161,7 +218,14 @@
       "faq.a3": "New indie binaries without an expensive EV code-signing certificate can trigger Windows SmartScreen initially. The full source code is open on GitHub and every release binary is verifiable via SHA256SUMS.txt.",
       "faq.q4": "Can I use Aegis Vault normally without a USB stick?",
       "faq.a4": "Yes! Standard Mode works completely without a USB drive like any modern desktop password manager. USB Hardware Key, Portable USB, and Duress Vault are completely optional and reversible.",
+      "footer.tag": "Offline Zero-Knowledge Password Manager",
+      "footer.sub": "Built in Rust · Argon2id · XChaCha20-Poly1305 · Ed25519 Offline Licensing",
       "footer.legal": "Legal Notice & Privacy",
+      "legal.title": "Legal Notice & Privacy Policy",
+      "legal.imprintHead": "Legal Imprint (§ 5 DDG — fill in before publishing)",
+      "legal.privacyHead": "Privacy Policy (GDPR)",
+      "legal.p1": "This website uses zero cookies, zero analytics scripts, zero external web fonts, and zero tracking pixels. Only technically required server logs are processed by the hosting provider.",
+      "legal.p2": "The Aegis Vault desktop application operates 100% locally and offline (Zero-Knowledge). No passwords, telemetry, or license data are ever transmitted to our servers. Pro license purchases are handled by our external payment provider (Merchant of Record, e.g., Lemon Squeezy / Paddle), which processes invoicing and VAT.",
       "chk.title": "Aegis Vault Pro — Lifetime License (€29)",
       "chk.desc": "After purchase you immediately receive your offline-verified Ed25519 license key (AEGIS-PRO-...) by email. Paste it under USB & Top-Secret in Aegis Vault — no account and no internet required.",
       "chk.hint": "Store owner note: Set your Lemon Squeezy or Gumroad checkout link in website/app.js (CHECKOUT_URL) so this button redirects directly to checkout.",
@@ -169,9 +233,25 @@
     },
   };
 
-  function applyLang(lang) {
+  function detectInitialLang() {
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const q = (params.get("lang") || "").toLowerCase();
+      if (q === "de" || q === "en") return q;
+      const saved = window.localStorage.getItem("aegis_lang");
+      if (saved === "de" || saved === "en") return saved;
+    } catch {
+      // Ignore storage errors in restricted contexts
+    }
+    return (navigator.language || "de").toLowerCase().startsWith("de") ? "de" : "en";
+  }
+
+  function applyLang(lang, persist = false) {
     const l = lang === "en" ? "en" : "de";
     document.documentElement.lang = l;
+    if (DICT[l]?.["meta.title"]) {
+      document.title = DICT[l]["meta.title"];
+    }
     document.querySelectorAll("[data-i18n]").forEach((el) => {
       const k = el.dataset.i18n;
       if (DICT[l]?.[k]) {
@@ -181,14 +261,20 @@
     document.querySelectorAll("[data-lang]").forEach((btn) => {
       btn.classList.toggle("active", btn.dataset.lang === l);
     });
+    if (persist) {
+      try {
+        window.localStorage.setItem("aegis_lang", l);
+      } catch {
+        // Ignore storage errors
+      }
+    }
   }
 
   document.addEventListener("DOMContentLoaded", () => {
-    const initLang = (navigator.language || "de").toLowerCase().startsWith("de") ? "de" : "en";
-    applyLang(initLang);
+    applyLang(detectInitialLang(), false);
 
     document.querySelectorAll("[data-lang]").forEach((btn) => {
-      btn.addEventListener("click", () => applyLang(btn.dataset.lang));
+      btn.addEventListener("click", () => applyLang(btn.dataset.lang, true));
     });
 
     const legalModal = document.getElementById("modal-legal");

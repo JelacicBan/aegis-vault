@@ -89,19 +89,19 @@
           <div class="mockup-window">
             <div class="mockup-bar">
               <div class="mockup-dots"><span></span><span></span><span></span></div>
-              <div class="mockup-title">Aegis Vault v1.0.0 — Top-Secret Mode</div>
+              <div class="mockup-title" data-i18n="mock.title">Aegis Vault v1.0.0 — Top-Secret-Modus</div>
               <div class="mockup-pill">PRO</div>
             </div>
             <div class="mockup-body">
               <aside class="mockup-nav">
                 <div class="m-badge">● USB-KEY · E:\</div>
-                <div class="m-item active">Alle Einträge <span>42</span></div>
-                <div class="m-item">Favoriten <span>8</span></div>
-                <div class="m-item">2FA / TOTP <span>14</span></div>
+                <div class="m-item active"><span data-i18n="mock.all">Alle Einträge</span> <span>42</span></div>
+                <div class="m-item"><span data-i18n="mock.fav">Favoriten</span> <span>8</span></div>
+                <div class="m-item"><span>2FA / TOTP</span> <span>14</span></div>
                 <div class="m-sep"></div>
-                <div class="m-item m-accent">USB &amp; Top-Secret <span class="m-dot"></span></div>
-                <div class="m-item">Sicherheits-Audit</div>
-                <div class="m-lock">Sperren · 01:58</div>
+                <div class="m-item m-accent"><span>USB &amp; Top-Secret</span> <span class="m-dot"></span></div>
+                <div class="m-item" data-i18n="mock.audit">Sicherheits-Audit</div>
+                <div class="m-lock" data-i18n="mock.lock">Sperren · 01:58</div>
               </aside>
               <div class="mockup-detail">
                 <div class="m-head">
@@ -112,7 +112,7 @@
                   </div>
                 </div>
                 <div class="m-card">
-                  <div class="m-lbl">PASSWORT <span class="m-strong">Sehr stark · 4/4</span></div>
+                  <div class="m-lbl"><span data-i18n="mock.pw">PASSWORT</span> <span class="m-strong" data-i18n="mock.strong">Sehr stark · 4/4</span></div>
                   <div class="m-pw"><span>K9#</span>vM2!qR8$xL4@pZ7&amp;nT5</div>
                 </div>
                 <div class="m-card">
@@ -120,9 +120,9 @@
                   <div class="m-totp">847 219 <small>24s</small></div>
                 </div>
                 <div class="m-shield-row">
-                  <span class="m-chip">✓ Anti-Screenshot AN</span>
-                  <span class="m-chip">✓ Dead-Man's Switch &lt; 1s</span>
-                  <span class="m-chip">✓ Tarn-Tresor bereit</span>
+                  <span class="m-chip" data-i18n="mock.chipShield">✓ Anti-Screenshot AN</span>
+                  <span class="m-chip" data-i18n="mock.chipDms">✓ Dead-Man's Switch &lt; 1s</span>
+                  <span class="m-chip" data-i18n="mock.chipDuress">✓ Tarn-Tresor bereit</span>
                 </div>
               </div>
             </div>
@@ -137,7 +137,7 @@
     <section class="trust-strip">
       <div class="container trust-grid">
         <div class="trust-item">
-          <strong>Argon2id + 128-Bit Secret Key</strong>
+          <strong data-i18n="trust.kdfTitle">Argon2id + 128-Bit Secret Key</strong>
           <span data-i18n="trust.kdf">Hardware-kalibriert + HKDF-SHA256</span>
         </div>
         <div class="trust-item">
@@ -149,7 +149,7 @@
           <span data-i18n="trust.rust">Memory-safe Core + Zeroize + VirtualLock</span>
         </div>
         <div class="trust-item">
-          <strong>100 % Offline Ed25519-Lizenz</strong>
+          <strong data-i18n="trust.licenseTitle">100 % Offline Ed25519-Lizenz</strong>
           <span data-i18n="trust.license">Kein Lizenzserver · Kein Tracking · Kein Abo</span>
         </div>
       </div>
@@ -248,45 +248,45 @@
             <tbody>
               <tr>
                 <td data-i18n="cmp.price">Preismodell</td>
-                <td class="highlight"><strong>29 € einmalig (Lifetime)</strong></td>
-                <td>~36 € / Jahr (Abo)</td>
-                <td>~60 € / Jahr (Abo)</td>
-                <td>Kostenlos</td>
+                <td class="highlight"><strong data-i18n="cmp.v.aegisPrice">29 € einmalig (Lifetime)</strong></td>
+                <td data-i18n="cmp.v.1pPrice">~36 € / Jahr (Abo)</td>
+                <td data-i18n="cmp.v.dlPrice">~60 € / Jahr (Abo)</td>
+                <td data-i18n="cmp.v.free">Kostenlos</td>
               </tr>
               <tr>
                 <td data-i18n="cmp.cloud">100 % Offline / Kein Cloud-Zwang</td>
-                <td class="highlight">✓ Ja</td>
-                <td>✗ Cloud-Pflicht</td>
-                <td>✗ Cloud-Pflicht</td>
-                <td>✓ Ja</td>
+                <td class="highlight" data-i18n="cmp.v.yes">✓ Ja</td>
+                <td data-i18n="cmp.v.cloudReq">✗ Cloud-Pflicht</td>
+                <td data-i18n="cmp.v.cloudReq">✗ Cloud-Pflicht</td>
+                <td data-i18n="cmp.v.yes">✓ Ja</td>
               </tr>
               <tr>
                 <td data-i18n="cmp.usb">USB-Stick als 2FA-Key + Dead-Man's Switch</td>
-                <td class="highlight">✓ Integriert (&lt; 1s)</td>
-                <td>✗ Nein</td>
-                <td>✗ Nein</td>
-                <td>~ Manuelle Keyfile</td>
+                <td class="highlight" data-i18n="cmp.v.usbYes">✓ Integriert (&lt; 1s)</td>
+                <td data-i18n="cmp.v.no">✗ Nein</td>
+                <td data-i18n="cmp.v.no">✗ Nein</td>
+                <td data-i18n="cmp.v.manualKey">~ Manuelle Keyfile</td>
               </tr>
               <tr>
                 <td data-i18n="cmp.shield">Windows Anti-Screenshot Privacy Shield</td>
-                <td class="highlight">✓ Ja (WDA)</td>
-                <td>✗ Nein</td>
-                <td>✗ Nein</td>
-                <td>✗ Nein</td>
+                <td class="highlight" data-i18n="cmp.v.wdaYes">✓ Ja (WDA)</td>
+                <td data-i18n="cmp.v.no">✗ Nein</td>
+                <td data-i18n="cmp.v.no">✗ Nein</td>
+                <td data-i18n="cmp.v.no">✗ Nein</td>
               </tr>
               <tr>
                 <td data-i18n="cmp.duress">Tarn-Tresor (Dual-Slot Duress Vault)</td>
-                <td class="highlight">✓ Ja (Vault v2)</td>
-                <td>✗ Nein</td>
-                <td>✗ Nein</td>
-                <td>✗ Nein</td>
+                <td class="highlight" data-i18n="cmp.v.duressYes">✓ Ja (Vault v2)</td>
+                <td data-i18n="cmp.v.no">✗ Nein</td>
+                <td data-i18n="cmp.v.no">✗ Nein</td>
+                <td data-i18n="cmp.v.no">✗ Nein</td>
               </tr>
               <tr>
                 <td data-i18n="cmp.ui">Moderne Desktop-UI &amp; 1-Klick-Setup</td>
                 <td class="highlight">✓ Obsidian UI</td>
-                <td>✓ Ja</td>
-                <td>✓ Ja</td>
-                <td>~ Klassische Qt-UI</td>
+                <td data-i18n="cmp.v.yes">✓ Ja</td>
+                <td data-i18n="cmp.v.yes">✓ Ja</td>
+                <td data-i18n="cmp.v.qtUi">~ Klassische Qt-UI</td>
               </tr>
             </tbody>
           </table>
@@ -386,8 +386,8 @@
   <footer class="site-footer">
     <div class="container footer-inner">
       <div>
-        <strong>Aegis Vault</strong> · Offline Zero-Knowledge Password Manager
-        <p class="muted small">Built in Rust · Argon2id · XChaCha20-Poly1305 · Ed25519 Offline Licensing</p>
+        <strong>Aegis Vault</strong> · <span data-i18n="footer.tag">Offline Zero-Knowledge Passwort-Manager</span>
+        <p class="muted small" data-i18n="footer.sub">Entwickelt in Rust · Argon2id · XChaCha20-Poly1305 · Ed25519 Offline-Lizenzen</p>
       </div>
       <div class="footer-links">
         <a href="https://github.com/JelacicBan/aegis-vault" target="_blank" rel="noopener noreferrer">GitHub</a>
@@ -404,11 +404,11 @@
   <div id="modal-legal" class="modal-overlay hidden" role="dialog" aria-modal="true">
     <div class="modal-card">
       <div class="modal-head">
-        <h3>Impressum &amp; Datenschutz</h3>
+        <h3 data-i18n="legal.title">Impressum &amp; Datenschutz</h3>
         <button type="button" class="close-btn" id="btn-close-legal">&times;</button>
       </div>
       <div class="modal-body">
-        <h4>Angaben gemäß § 5 DDG (Vor Veröffentlichung ausfüllen)</h4>
+        <h4 data-i18n="legal.imprintHead">Angaben gemäß § 5 DDG (Vor Veröffentlichung ausfüllen)</h4>
         <p>
           <strong>[Dein vollständiger Name / Firmenname]</strong><br />
           [Straße und Hausnummer]<br />
@@ -416,12 +416,12 @@
           E-Mail: [kontakt@deine-domain.de]<br />
           USt-IdNr. (falls vorhanden): [DE...]
         </p>
-        <h4>Datenschutzerklärung (DSGVO)</h4>
-        <p>
+        <h4 data-i18n="legal.privacyHead">Datenschutzerklärung (DSGVO)</h4>
+        <p data-i18n="legal.p1">
           Diese Website verzichtet vollständig auf Cookies, Analyse-Skripte, externe Webfonts und Tracking-Pixel. Beim Besuch werden ausschließlich technisch notwendige Server-Logdaten durch den Hosting-Anbieter verarbeitet.
         </p>
-        <p>
-          Die Desktop-Software <strong>Aegis Vault</strong> arbeitet vollständig lokal und offline (Zero-Knowledge). Es werden keinerlei Passwörter, Telemetrie- oder Lizenzdaten an unsere Server übermittelt. Der Kauf von Pro-Lizenzen erfolgt über unseren externen Zahlungsdienstleister (Merchant of Record, z. B. Lemon Squeezy / Paddle), der die Rechnungsstellung und Umsatzsteuerabwicklung übernimmt.
+        <p data-i18n="legal.p2">
+          Die Desktop-Software Aegis Vault arbeitet vollständig lokal und offline (Zero-Knowledge). Es werden keinerlei Passwörter, Telemetrie- oder Lizenzdaten an unsere Server übermittelt. Der Kauf von Pro-Lizenzen erfolgt über unseren externen Zahlungsdienstleister (Merchant of Record, z. B. Lemon Squeezy / Paddle), der die Rechnungsstellung und Umsatzsteuerabwicklung übernimmt.
         </p>
       </div>
     </div>
@@ -436,10 +436,10 @@
       </div>
       <div class="modal-body">
         <p data-i18n="chk.desc">
-          Nach dem Kauf erhältst du sofort deinen offline verifizierten Ed25519-Lizenzschlüssel (<code>AEGIS-PRO-...</code>) per E-Mail. Kopiere ihn in Aegis Vault unter <strong>USB &amp; Top-Secret</strong> — fertig, kein Konto und kein Internet nötig.
+          Nach dem Kauf erhältst du sofort deinen offline verifizierten Ed25519-Lizenzschlüssel (AEGIS-PRO-...) per E-Mail. Kopiere ihn in Aegis Vault unter USB &amp; Top-Secret — fertig, kein Konto und kein Internet nötig.
         </p>
         <p class="muted small" data-i18n="chk.hint">
-          Hinweis für den Betreiber: Trage deinen Lemon-Squeezy- oder Gumroad-Checkout-Link in <code>website/app.js</code> (Konstante <code>CHECKOUT_URL</code>) ein, damit dieser Button direkt zur Kasse weiterleitet.
+          Hinweis für den Betreiber: Trage deinen Lemon-Squeezy- oder Gumroad-Checkout-Link in website/app.js (Konstante CHECKOUT_URL) ein, damit dieser Button direkt zur Kasse weiterleitet.
         </p>
         <a href="https://github.com/JelacicBan/aegis-vault/releases/latest" target="_blank" rel="noopener noreferrer" class="btn btn-primary btn-full" data-i18n="chk.dl">Zuerst Aegis Vault kostenlos laden</a>
       </div>
