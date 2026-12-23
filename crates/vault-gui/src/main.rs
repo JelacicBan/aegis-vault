@@ -9,6 +9,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod hibp;
+mod updater;
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -40,6 +41,9 @@ use vault_os::{
 use zeroize::Zeroizing;
 
 use crate::hibp::{check_vault_breaches_gui, GuiBreachFinding};
+use crate::updater::{
+    check_latest_release, download_and_verify_update, UpdateCheckDto, UpdateInstallDto,
+};
 
 #[allow(clippy::struct_excessive_bools)]
 struct SharedState {
@@ -243,6 +247,7 @@ struct StatusDto {
     pro_active: bool,
     license_id: Option<String>,
     license_tier: Option<String>,
+    app_version: String,
 }
 
 #[derive(Serialize)]
@@ -462,6 +467,7 @@ fn build_status(st: &SharedState) -> StatusDto {
         pro_active: st.is_pro(),
         license_id: st.license.as_ref().map(|l| l.key_id_hex.clone()),
         license_tier: st.license.as_ref().map(|l| l.tier.as_str().to_owned()),
+        app_version: env!("CARGO_PKG_VERSION").to_owned(),
     }
 }
 
@@ -1849,6 +1855,48 @@ async fn run_breach_check(
         .map_err(|_| "Hintergrundaufgabe abgebrochen".to_owned())?
 }
 
+#[tauri::command]
+async fn check_for_updates() -> Result<UpdateCheckDto, String> {
+    tauri::async_runtime::spawn_blocking(check_latest_release)
+        .await
+        .map_err(|_| "Hintergrundaufgabe abgebrochen".to_owned())?
+}
+
+#[tauri::command]
+async fn install_verified_update(
+    asset_url: String,
+    sha256sums_url: String,
+    app_handle: tauri::AppHandle,
+    state: State<'_, AppHandleState>,
+) -> Result<UpdateInstallDto, String> {
+    let portable_mode = {
+        let st = state
+            .lock()
+            .map_err(|_| "Interner Sperrfehler".to_owned())?;
+        st.portable_marker.is_some()
+    };
+
+    let result = tauri::async_runtime::spawn_blocking(move || {
+        download_and_verify_update(&asset_url, &sha256sums_url, portable_mode)
+    })
+    .await
+    .map_err(|_| "Hintergrundaufgabe abgebrochen".to_owned())??;
+
+    if result.launched_installer {
+        // Lock & zeroize all keys before letting the Windows NSIS installer upgrade in-place.
+        if let Ok(mut guard) = state.lock() {
+            guard.lock_and_zeroize();
+        }
+        let handle = app_handle.clone();
+        std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(450));
+            handle.exit(0);
+        });
+    }
+
+    Ok(result)
+}
+
 fn build_realistic_decoy_entries() -> Result<Vec<VaultEntry>, String> {
     let specs = [
         (
@@ -2149,6 +2197,8 @@ fn main() {
             get_emergency_kit,
             open_entry_url,
             run_breach_check,
+            check_for_updates,
+            install_verified_update,
         ])
         .build(tauri::generate_context!());
 

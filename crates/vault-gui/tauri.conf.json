@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "Aegis Vault",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "identifier": "io.aegisvault.desktop",
   "build": {
     "frontendDist": "ui"
@@ -30,8 +30,11 @@
   "bundle": {
     "active": true,
     "targets": "all",
+    "publisher": "Aegis Vault",
+    "homepage": "https://jelacicban.github.io/aegis-vault/",
     "category": "Utility",
     "shortDescription": "Offline Zero-Knowledge Password Manager with Top-Secret USB Hardware Key Suite",
+    "longDescription": "Local, offline-first zero-knowledge password manager built in Rust with Argon2id, 128-bit Secret Key, XChaCha20-Poly1305, TOTP 2FA, and Pro Top-Secret USB Hardware Key Suite.",
     "copyright": "Copyright (c) 2026 Aegis Vault",
     "icon": [
       "icons/32x32.png",
@@ -43,7 +46,8 @@
       "nsis": {
         "languages": ["German", "English"],
         "displayLanguageSelector": true,
-        "installMode": "currentUser"
+        "installMode": "currentUser",
+        "compression": "lzma"
       }
     }
   }

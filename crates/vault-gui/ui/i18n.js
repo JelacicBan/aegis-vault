@@ -59,6 +59,11 @@
       "recover.title": "Passwort mit Recovery-Code wiederherstellen",
       "recover.sub": "Löst deinen einmaligen druckbaren Recovery-Code ein und setzt ein neues Master-Passwort. Der Recovery-Code wird dabei dauerhaft verbraucht.",
       "recover.submit": "Tresor wiederherstellen & entsperren",
+      "upd.title": "Software-Update (Opt-In & SHA-256 geprüft)",
+      "upd.desc": "Standardmäßig 100 % offline. Prüft erst nach Klick gegen GitHub Releases und verifiziert den Windows-Installer per SHA-256 vor dem Start.",
+      "upd.checkBtn": "Nach Updates suchen",
+      "upd.installBtn": "Update herunterladen & installieren (SHA-256)",
+      "upd.notesBtn": "Release-Seite öffnen",
     },
     en: {
       "welcome.title": "Welcome to Aegis Vault",
@@ -117,6 +122,11 @@
       "recover.title": "Recover Vault with Recovery Code",
       "recover.sub": "Redeems your one-time printable recovery code and sets a new Master Password. The recovery code is permanently consumed.",
       "recover.submit": "Recover & Unlock Vault",
+      "upd.title": "Software Update (Opt-In & SHA-256 Verified)",
+      "upd.desc": "100% offline by default. Checks GitHub Releases only on click and verifies the Windows installer via SHA-256 before launching.",
+      "upd.checkBtn": "Check for Updates",
+      "upd.installBtn": "Download & Install Update (SHA-256)",
+      "upd.notesBtn": "Open Release Page",
     },
   };
 

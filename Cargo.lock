@@ -20,7 +20,7 @@ dependencies = [
 
 [[package]]
 name = "aegis-keygen"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "clap",
  "data-encoding",
@@ -4591,7 +4591,7 @@ dependencies = [
 
 [[package]]
 name = "vault-cli"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "clap",
  "crossterm",
@@ -4611,7 +4611,7 @@ dependencies = [
 
 [[package]]
 name = "vault-core"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "argon2",
  "chacha20poly1305",
@@ -4637,11 +4637,14 @@ dependencies = [
 
 [[package]]
 name = "vault-gui"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
+ "data-encoding",
  "rustls",
  "serde",
  "serde_json",
+ "sha2 0.10.9",
+ "subtle",
  "tauri",
  "tauri-build",
  "tauri-plugin-dialog",
@@ -4654,7 +4657,7 @@ dependencies = [
 
 [[package]]
 name = "vault-os"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "getrandom 0.2.17",
  "libc",

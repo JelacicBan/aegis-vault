@@ -340,6 +340,9 @@
       $("info-vault-path").textContent = st.vault_path;
       $("info-key-path").textContent = st.key_path;
       $("info-key-gen").textContent = `Generation #${st.key_generation}`;
+      if ($("info-app-version") && st.app_version) {
+        $("info-app-version").textContent = `v${st.app_version}`;
+      }
       $("select-autolock").value = String(st.auto_lock_secs);
       renderNavTags(st.tags);
       syncTopSecretUi(st);
@@ -1219,6 +1222,78 @@
       await invoke("set_auto_lock_secs", { secs: Number(e.target.value) });
       await refreshStatus();
       showToast("Auto-Lock-Zeit gespeichert.", "success");
+    });
+
+    // Opt-In SHA-256 Verified In-App Updater
+    let latestUpdateInfo = null;
+    $("btn-check-update").addEventListener("click", async () => {
+      const btn = $("btn-check-update");
+      const box = $("update-status-box");
+      const installRow = $("update-install-row");
+      btn.disabled = true;
+      const orig = btn.textContent;
+      btn.textContent = "Prüfe...";
+      box.className = "update-status";
+      box.textContent = "Verbinde per TLS mit GitHub Releases (api.github.com)...";
+      box.classList.remove("hidden");
+      installRow.classList.add("hidden");
+      latestUpdateInfo = null;
+
+      try {
+        const res = await invoke("check_for_updates");
+        latestUpdateInfo = res;
+        if (res.update_available) {
+          box.className = "update-status";
+          box.textContent = `Neue Version verfügbar: v${res.latest_version} (installiert: v${res.current_version})\nDatei: ${res.asset_name} · SHA-256-Prüfung aktiv`;
+          installRow.classList.remove("hidden");
+          $("btn-install-update").disabled = !(res.asset_url && res.sha256sums_url);
+        } else {
+          box.className = "update-status ok";
+          box.textContent = `✓ Du nutzt bereits die neueste Version (v${res.current_version}).`;
+        }
+      } catch (err) {
+        box.className = "update-status err";
+        box.textContent = String(err);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = orig;
+      }
+    });
+
+    $("btn-install-update").addEventListener("click", async () => {
+      if (!latestUpdateInfo?.asset_url || !latestUpdateInfo?.sha256sums_url) {
+        showToast("Keine gültige Update-URL gefunden.", "error");
+        return;
+      }
+      const btn = $("btn-install-update");
+      const box = $("update-status-box");
+      btn.disabled = true;
+      const orig = btn.textContent;
+      btn.textContent = "Lade & prüfe SHA-256...";
+      try {
+        const res = await invoke("install_verified_update", {
+          assetUrl: latestUpdateInfo.asset_url,
+          sha256sumsUrl: latestUpdateInfo.sha256sums_url,
+        });
+        box.className = "update-status ok";
+        box.textContent = `${res.message}\nSHA-256: ${res.verified_sha256}`;
+        showToast("Update per SHA-256 verifiziert!", "success");
+      } catch (err) {
+        box.className = "update-status err";
+        box.textContent = String(err);
+        showToast(String(err), "error");
+        btn.disabled = false;
+        btn.textContent = orig;
+      }
+    });
+
+    $("btn-open-release").addEventListener("click", async () => {
+      if (!latestUpdateInfo?.release_url) return;
+      try {
+        await invoke("open_entry_url", { url: latestUpdateInfo.release_url });
+      } catch (err) {
+        showToast(String(err), "error");
+      }
     });
 
     // Change Master Password

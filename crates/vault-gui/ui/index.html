@@ -668,11 +668,27 @@
           </select>
         </div>
         <div class="info-grid">
+          <div class="info-row"><span>Version</span><code id="info-app-version">v1.1.0</code></div>
           <div class="info-row"><span>Vault-Datei</span><code id="info-vault-path">—</code></div>
           <div class="info-row"><span>Secret-Key-Datei</span><code id="info-key-path">—</code></div>
           <div class="info-row"><span>Key-Generation</span><code id="info-key-gen">1</code></div>
           <div class="info-row"><span>Edition</span><code id="info-edition">Standard (Free)</code></div>
           <div class="info-row"><span>Kryptografie</span><code>Argon2id + HKDF-SHA256 + XChaCha20-Poly1305</code></div>
+        </div>
+
+        <div class="update-card">
+          <div class="update-head">
+            <div>
+              <strong data-i18n="upd.title">Software-Update (Opt-In &amp; SHA-256 geprüft)</strong>
+              <p class="muted small" data-i18n="upd.desc">Standardmäßig 100 % offline. Prüft erst nach Klick gegen GitHub Releases und verifiziert den Windows-Installer per SHA-256 vor dem Start.</p>
+            </div>
+            <button type="button" id="btn-check-update" class="btn-secondary btn-sm" data-i18n="upd.checkBtn">Nach Updates suchen</button>
+          </div>
+          <div id="update-status-box" class="update-status hidden"></div>
+          <div id="update-install-row" class="inline-actions-wrap hidden" style="margin-top:10px;">
+            <button type="button" id="btn-install-update" class="btn-primary btn-sm" data-i18n="upd.installBtn">Update herunterladen &amp; installieren (SHA-256)</button>
+            <button type="button" id="btn-open-release" class="btn-ghost btn-sm" data-i18n="upd.notesBtn">Release-Seite öffnen</button>
+          </div>
         </div>
       </div>
 
