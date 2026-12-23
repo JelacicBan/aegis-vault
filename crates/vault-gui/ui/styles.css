@@ -1694,3 +1694,251 @@ input[type="range"] {
   word-break: break-all;
 }
 
+/* ============================================================================
+   V1.0.0 COMMERCIAL LAUNCH EDITION STYLES (I18N, TEMPLATES, HIBP, PRO, PRINT)
+   ============================================================================ */
+.lang-bar {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 3px;
+  border-radius: 99px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid var(--border-subtle);
+  margin-bottom: 10px;
+}
+.lang-bar-sm {
+  margin-bottom: 0;
+  padding: 2px;
+}
+.lang-btn {
+  background: transparent;
+  border: none;
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  padding: 3px 9px;
+  border-radius: 99px;
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s;
+}
+.lang-btn:hover {
+  color: var(--text-primary);
+}
+.lang-btn.active {
+  background: rgba(56, 189, 248, 0.22);
+  color: #e0f2fe;
+}
+
+.nav-lang-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.edition-badge {
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  padding: 3px 9px;
+  border-radius: 99px;
+  background: rgba(148, 163, 184, 0.14);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-secondary);
+}
+.edition-badge.pro {
+  background: linear-gradient(135deg, rgba(16, 185, 129, 0.22), rgba(56, 189, 248, 0.22));
+  border-color: rgba(16, 185, 129, 0.5);
+  color: #6ee7b7;
+  box-shadow: 0 0 14px rgba(16, 185, 129, 0.18);
+}
+
+.lock-links-row {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+
+/* Quick Entry Templates in Drawer */
+.template-pills {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+  padding: 4px;
+  border-radius: 10px;
+  background: rgba(0, 0, 0, 0.28);
+  border: 1px solid var(--border-subtle);
+}
+.tpl-btn {
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  color: var(--text-secondary);
+  font-size: 11.5px;
+  font-weight: 600;
+  padding: 7px 4px;
+  cursor: pointer;
+  transition: all 0.15s;
+}
+.tpl-btn:hover {
+  color: var(--text-primary);
+  background: rgba(255, 255, 255, 0.05);
+}
+.tpl-btn.active {
+  background: rgba(56, 189, 248, 0.16);
+  border-color: rgba(56, 189, 248, 0.35);
+  color: #e0f2fe;
+}
+
+/* Opt-In HIBP Box in Audit Modal */
+.hibp-box {
+  margin-top: 14px;
+  padding: 13px 15px !important;
+  margin-left: 22px;
+  margin-right: 22px;
+  border-radius: var(--radius-md);
+  background: rgba(56, 189, 248, 0.06);
+  border: 1px solid rgba(56, 189, 248, 0.22);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+}
+.hibp-box p {
+  margin: 3px 0 0;
+}
+#audit-hibp-results {
+  margin-top: 10px;
+  max-height: 150px;
+}
+.audit-tag.breach {
+  background: rgba(239, 68, 68, 0.24);
+  color: #fca5a5;
+  border: 1px solid rgba(239, 68, 68, 0.4);
+}
+.audit-row.clickable {
+  cursor: pointer;
+}
+.audit-row.clickable:hover {
+  border-color: rgba(56, 189, 248, 0.45);
+  background: rgba(56, 189, 248, 0.08);
+}
+
+/* Offline Ed25519 Pro License Card */
+.pro-license-card {
+  margin: 14px 22px 2px;
+  padding: 14px 16px !important;
+  border-radius: var(--radius-md);
+  background: linear-gradient(135deg, rgba(56, 189, 248, 0.09), rgba(99, 102, 241, 0.09));
+  border: 1px solid rgba(56, 189, 248, 0.28);
+  transition: border-color 0.2s, box-shadow 0.2s;
+}
+.pro-license-card.pro-unlocked {
+  background: linear-gradient(135deg, rgba(16, 185, 129, 0.1), rgba(56, 189, 248, 0.07));
+  border-color: rgba(16, 185, 129, 0.42);
+}
+.pro-license-card.pro-highlight {
+  border-color: #fbbf24;
+  box-shadow: 0 0 0 3px rgba(251, 191, 36, 0.25);
+}
+.pro-license-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+.pro-license-top p {
+  margin: 4px 0 0;
+}
+
+/* Modal scrolling safety on smaller screens */
+.modal-card {
+  max-height: 92vh;
+  overflow-y: auto;
+}
+#modal-recover form {
+  padding-top: 12px;
+  padding-bottom: 22px;
+}
+#modal-recover p {
+  margin-top: 14px;
+}
+
+/* Printable A4 Emergency Recovery Kit (hidden on screen, crisp white on print/PDF) */
+.print-sheet {
+  display: none;
+}
+
+@media print {
+  @page {
+    size: A4 portrait;
+    margin: 16mm;
+  }
+  html, body {
+    background: #ffffff !important;
+    color: #0f172a !important;
+    height: auto !important;
+    overflow: visible !important;
+  }
+  body > *:not(#print-emergency-sheet) {
+    display: none !important;
+  }
+  #print-emergency-sheet {
+    display: block !important;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    color: #0f172a;
+    padding: 0;
+  }
+  #print-emergency-sheet h1 {
+    font-size: 22pt;
+    margin: 0 0 6pt;
+    border-bottom: 2pt solid #0f172a;
+    padding-bottom: 8pt;
+  }
+  .print-sub {
+    font-size: 10.5pt;
+    color: #334155;
+    margin: 0 0 18pt;
+  }
+  .print-box {
+    border: 1.5pt solid #334155;
+    border-radius: 6pt;
+    padding: 12pt 14pt;
+    margin-bottom: 14pt;
+    page-break-inside: avoid;
+  }
+  .print-lbl {
+    font-size: 8.5pt;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    color: #475569;
+    margin-bottom: 6pt;
+  }
+  .print-code {
+    font-family: "Cascadia Code", "Consolas", "Courier New", monospace;
+    font-size: 13pt;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    word-break: break-all;
+    color: #000000;
+  }
+  .print-handwrite {
+    height: 36pt;
+    border-bottom: 1pt dashed #64748b;
+  }
+  .print-meta {
+    margin-top: 18pt;
+    padding-top: 10pt;
+    border-top: 1pt solid #cbd5e1;
+    font-size: 9.5pt;
+    color: #334155;
+    display: flex;
+    flex-direction: column;
+    gap: 4pt;
+  }
+}
+
+

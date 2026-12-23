@@ -1,0 +1,447 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Aegis Vault — Offline Zero-Knowledge Passwort-Manager &amp; USB-Hardware-Tresor</title>
+  <meta name="description" content="Der kompromisslose Offline-Passwort-Manager in Rust für Windows 11. Argon2id, XChaCha20-Poly1305, USB-Hardware-Key, Dead-Man's Switch, Privacy Shield &amp; Tarn-Tresor. Einmal zahlen, kein Cloud-Abo." />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="bg-glow" aria-hidden="true">
+    <div class="glow glow-1"></div>
+    <div class="glow glow-2"></div>
+  </div>
+
+  <!-- =====================================================================
+       NAVIGATION
+       ===================================================================== -->
+  <header class="site-header">
+    <div class="container nav-inner">
+      <a href="#top" class="brand">
+        <svg viewBox="0 0 64 64" width="30" height="30" fill="none" aria-hidden="true">
+          <defs>
+            <linearGradient id="g-logo" x1="10%" y1="5%" x2="90%" y2="95%">
+              <stop offset="0%" stop-color="#38BDF8"/>
+              <stop offset="50%" stop-color="#6366F1"/>
+              <stop offset="100%" stop-color="#10B981"/>
+            </linearGradient>
+          </defs>
+          <path d="M32 6 L52 14 V31 C52 44 43 53 32 57 C21 53 12 44 12 31 V14 Z" fill="url(#g-logo)" fill-opacity="0.2" stroke="url(#g-logo)" stroke-width="3"/>
+          <circle cx="32" cy="29" r="5" fill="url(#g-logo)"/>
+          <rect x="29.5" y="32" width="5" height="10" rx="2.5" fill="url(#g-logo)"/>
+        </svg>
+        <span>Aegis Vault</span>
+      </a>
+
+      <nav class="nav-links">
+        <a href="#features" data-i18n="nav.features">Top-Secret Features</a>
+        <a href="#compare" data-i18n="nav.compare">Vergleich</a>
+        <a href="#pricing" data-i18n="nav.pricing">Preise</a>
+        <a href="#faq" data-i18n="nav.faq">FAQ</a>
+        <a href="https://github.com/JelacicBan/aegis-vault" target="_blank" rel="noopener noreferrer">GitHub</a>
+      </nav>
+
+      <div class="nav-actions">
+        <div class="lang-switch" role="group" aria-label="Language">
+          <button type="button" class="lang-btn active" data-lang="de">DE</button>
+          <button type="button" class="lang-btn" data-lang="en">EN</button>
+        </div>
+        <a href="https://github.com/JelacicBan/aegis-vault/releases/latest/download/AegisVault-x64-setup.exe" class="btn btn-primary btn-sm" data-i18n="nav.download">Download</a>
+      </div>
+    </div>
+  </header>
+
+  <!-- =====================================================================
+       HERO
+       ===================================================================== -->
+  <main id="top">
+    <section class="hero">
+      <div class="container hero-grid">
+        <div class="hero-copy">
+          <div class="eyebrow">
+            <span class="pulse-dot"></span>
+            <span data-i18n="hero.eyebrow">v1.0.0 für Windows 11 · 100 % Offline · Rust Zero-Knowledge</span>
+          </div>
+          <h1 data-i18n="hero.title">Deine Passwörter gehören auf deine Hardware. Nicht in fremde Clouds.</h1>
+          <p class="lead" data-i18n="hero.lead">
+            Aegis Vault ist ein nativer Offline-Passwort-Manager in Rust mit Argon2id, 128-Bit Secret Key und XChaCha20-Poly1305. Mit der Pro Top-Secret Suite wird jeder normale USB-Stick zum physischen Hardware-Schlüssel — inklusive Dead-Man's Switch, Anti-Screenshot Privacy Shield und Tarn-Tresor.
+          </p>
+          <div class="hero-ctas">
+            <a href="https://github.com/JelacicBan/aegis-vault/releases/latest/download/AegisVault-x64-setup.exe" class="btn btn-primary btn-lg">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+              <span data-i18n="hero.ctaFree">Kostenlos laden (Windows Setup)</span>
+            </a>
+            <a href="#pricing" class="btn btn-secondary btn-lg" data-i18n="hero.ctaPro">Pro Lifetime — 29 €</a>
+          </div>
+          <p class="hero-meta">
+            <span data-i18n="hero.meta">Open-Source-Krypto · Keine Telemetrie · Keine monatlichen Gebühren ·</span>
+            <a href="https://github.com/JelacicBan/aegis-vault/releases/latest" target="_blank" rel="noopener noreferrer" data-i18n="hero.checksums">MSI, Portable &amp; SHA-256 Prüfsummen</a>
+          </p>
+        </div>
+
+        <!-- Interactive Obsidian UI Mockup -->
+        <div class="hero-visual">
+          <div class="mockup-window">
+            <div class="mockup-bar">
+              <div class="mockup-dots"><span></span><span></span><span></span></div>
+              <div class="mockup-title">Aegis Vault v1.0.0 — Top-Secret Mode</div>
+              <div class="mockup-pill">PRO</div>
+            </div>
+            <div class="mockup-body">
+              <aside class="mockup-nav">
+                <div class="m-badge">● USB-KEY · E:\</div>
+                <div class="m-item active">Alle Einträge <span>42</span></div>
+                <div class="m-item">Favoriten <span>8</span></div>
+                <div class="m-item">2FA / TOTP <span>14</span></div>
+                <div class="m-sep"></div>
+                <div class="m-item m-accent">USB &amp; Top-Secret <span class="m-dot"></span></div>
+                <div class="m-item">Sicherheits-Audit</div>
+                <div class="m-lock">Sperren · 01:58</div>
+              </aside>
+              <div class="mockup-detail">
+                <div class="m-head">
+                  <div class="m-avatar">HB</div>
+                  <div>
+                    <div class="m-h-title">Hardware Wallet &amp; Banking</div>
+                    <div class="m-h-sub">Zero-Knowledge · XChaCha20-Poly1305</div>
+                  </div>
+                </div>
+                <div class="m-card">
+                  <div class="m-lbl">PASSWORT <span class="m-strong">Sehr stark · 4/4</span></div>
+                  <div class="m-pw"><span>K9#</span>vM2!qR8$xL4@pZ7&amp;nT5</div>
+                </div>
+                <div class="m-card">
+                  <div class="m-lbl">2FA / RFC 6238 TOTP</div>
+                  <div class="m-totp">847 219 <small>24s</small></div>
+                </div>
+                <div class="m-shield-row">
+                  <span class="m-chip">✓ Anti-Screenshot AN</span>
+                  <span class="m-chip">✓ Dead-Man's Switch &lt; 1s</span>
+                  <span class="m-chip">✓ Tarn-Tresor bereit</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- =====================================================================
+         CRYPTOGRAPHY TRUST STRIP
+         ===================================================================== -->
+    <section class="trust-strip">
+      <div class="container trust-grid">
+        <div class="trust-item">
+          <strong>Argon2id + 128-Bit Secret Key</strong>
+          <span data-i18n="trust.kdf">Hardware-kalibriert + HKDF-SHA256</span>
+        </div>
+        <div class="trust-item">
+          <strong>XChaCha20-Poly1305 AEAD</strong>
+          <span data-i18n="trust.aead">192-Bit Zufallsnonce pro Schreibvorgang</span>
+        </div>
+        <div class="trust-item">
+          <strong>Rust #![forbid(unsafe_code)]</strong>
+          <span data-i18n="trust.rust">Memory-safe Core + Zeroize + VirtualLock</span>
+        </div>
+        <div class="trust-item">
+          <strong>100 % Offline Ed25519-Lizenz</strong>
+          <span data-i18n="trust.license">Kein Lizenzserver · Kein Tracking · Kein Abo</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- =====================================================================
+         FEATURES GRID
+         ===================================================================== -->
+    <section id="features" class="section">
+      <div class="container">
+        <div class="section-head">
+          <span class="section-tag" data-i18n="feat.tag">SICHERHEIT OHNE KOMPROMISSE</span>
+          <h2 data-i18n="feat.title">Gebaut für den Alltag. Gehärtet für Top-Secret-Ansprüche.</h2>
+          <p data-i18n="feat.sub">Der komplette Standard-Tresor ist dauerhaft kostenlos. Wenn du physische Hardware-Sicherheit brauchst, schaltest du die Pro Top-Secret Suite mit einem einzigen Offline-Schlüssel frei.</p>
+        </div>
+
+        <div class="feature-grid">
+          <article class="feature-card">
+            <div class="f-head">
+              <span class="f-icon">🔑</span>
+              <span class="badge badge-pro">PRO</span>
+            </div>
+            <h3 data-i18n="feat.usb.t">USB-Hardware-Schlüssel (2FA)</h3>
+            <p data-i18n="feat.usb.d">Lagere deinen 128-Bit Secret Key auf einem beliebigen USB-Stick (inkl. 1-Klick Backup-Stick-Klon). Selbst ein gestohlener Laptop + geklautes Passwort bleiben ohne deinen Stick mathematisch nutzlos.</p>
+          </article>
+
+          <article class="feature-card">
+            <div class="f-head">
+              <span class="f-icon">⚡</span>
+              <span class="badge badge-pro">PRO</span>
+            </div>
+            <h3 data-i18n="feat.dms.t">Dead-Man's Switch (&lt; 1 Sek.)</h3>
+            <p data-i18n="feat.dms.d">Ziehst du den USB-Stick ab, erkennt der 500-ms-Watchdog das sofort, sperrt die Oberfläche, überschreibt alle Schlüssel im Arbeitsspeicher (zeroize) und leert die Zwischenablage.</p>
+          </article>
+
+          <article class="feature-card">
+            <div class="f-head">
+              <span class="f-icon">🕶️</span>
+              <span class="badge badge-pro">PRO</span>
+            </div>
+            <h3 data-i18n="feat.shield.t">Windows Privacy Shield</h3>
+            <p data-i18n="feat.shield.d">Nutzt die native Windows-11-API SetWindowDisplayAffinity (WDA_EXCLUDEFROMCAPTURE). Für deine Augen glasklar — für Snipping Tool, OBS, Discord/Teams und Screen-Grabber komplett schwarz.</p>
+          </article>
+
+          <article class="feature-card">
+            <div class="f-head">
+              <span class="f-icon">🎭</span>
+              <span class="badge badge-pro">PRO</span>
+            </div>
+            <h3 data-i18n="feat.duress.t">Tarn-Tresor (Plausible Deniability)</h3>
+            <p data-i18n="feat.duress.d">Ein zweites Notfall-Passwort öffnet einen realistischen Köder-Tresor. Beide Slots im VaultFormat v2 sind mit 8-KiB-Padding kryptografisch ununterscheidbar — ohne verräterisches Flag.</p>
+          </article>
+
+          <article class="feature-card">
+            <div class="f-head">
+              <span class="f-icon">💾</span>
+              <span class="badge badge-pro">PRO</span>
+            </div>
+            <h3 data-i18n="feat.portable.t">Portable Zero-Footprint USB</h3>
+            <p data-i18n="feat.portable.d">Nimm AegisVault.exe + verschlüsselten Tresor komplett auf dem USB-Stick mit. Keine Spuren in %APPDATA%, isolierter temporärer WebView2-Cache, der beim Schließen gelöscht wird.</p>
+          </article>
+
+          <article class="feature-card">
+            <div class="f-head">
+              <span class="f-icon">🚀</span>
+              <span class="badge badge-free">FREE</span>
+            </div>
+            <h3 data-i18n="feat.everyday.t">1-Klick-Umzug &amp; Notfall-PDF</h3>
+            <p data-i18n="feat.everyday.d">Automatischer CSV-Import aus Chrome, Edge, Brave, Firefox, Bitwarden und KeePass. Plus druckbares A4-Notfall-Kit, integrierter 2FA-TOTP-Authenticator, System-Tray und opt-in HIBP-Breach-Check.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- =====================================================================
+         COMPETITOR COMPARISON TABLE
+         ===================================================================== -->
+    <section id="compare" class="section section-alt">
+      <div class="container">
+        <div class="section-head">
+          <span class="section-tag" data-i18n="cmp.tag">EHRLICHER VERGLEICH</span>
+          <h2 data-i18n="cmp.title">Warum jeden Monat für fremde Server zahlen?</h2>
+        </div>
+
+        <div class="table-wrap">
+          <table class="cmp-table">
+            <thead>
+              <tr>
+                <th data-i18n="cmp.colFeature">Feature</th>
+                <th class="highlight">Aegis Vault Pro</th>
+                <th>1Password</th>
+                <th>Dashlane</th>
+                <th>KeePassXC</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td data-i18n="cmp.price">Preismodell</td>
+                <td class="highlight"><strong>29 € einmalig (Lifetime)</strong></td>
+                <td>~36 € / Jahr (Abo)</td>
+                <td>~60 € / Jahr (Abo)</td>
+                <td>Kostenlos</td>
+              </tr>
+              <tr>
+                <td data-i18n="cmp.cloud">100 % Offline / Kein Cloud-Zwang</td>
+                <td class="highlight">✓ Ja</td>
+                <td>✗ Cloud-Pflicht</td>
+                <td>✗ Cloud-Pflicht</td>
+                <td>✓ Ja</td>
+              </tr>
+              <tr>
+                <td data-i18n="cmp.usb">USB-Stick als 2FA-Key + Dead-Man's Switch</td>
+                <td class="highlight">✓ Integriert (&lt; 1s)</td>
+                <td>✗ Nein</td>
+                <td>✗ Nein</td>
+                <td>~ Manuelle Keyfile</td>
+              </tr>
+              <tr>
+                <td data-i18n="cmp.shield">Windows Anti-Screenshot Privacy Shield</td>
+                <td class="highlight">✓ Ja (WDA)</td>
+                <td>✗ Nein</td>
+                <td>✗ Nein</td>
+                <td>✗ Nein</td>
+              </tr>
+              <tr>
+                <td data-i18n="cmp.duress">Tarn-Tresor (Dual-Slot Duress Vault)</td>
+                <td class="highlight">✓ Ja (Vault v2)</td>
+                <td>✗ Nein</td>
+                <td>✗ Nein</td>
+                <td>✗ Nein</td>
+              </tr>
+              <tr>
+                <td data-i18n="cmp.ui">Moderne Desktop-UI &amp; 1-Klick-Setup</td>
+                <td class="highlight">✓ Obsidian UI</td>
+                <td>✓ Ja</td>
+                <td>✓ Ja</td>
+                <td>~ Klassische Qt-UI</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- =====================================================================
+         PRICING
+         ===================================================================== -->
+    <section id="pricing" class="section">
+      <div class="container">
+        <div class="section-head">
+          <span class="section-tag" data-i18n="price.tag">FAIRES OPEN-CORE-MODELL</span>
+          <h2 data-i18n="price.title">Einmal kaufen. Für immer besitzen. Zero-Lockout-Garantie.</h2>
+          <p data-i18n="price.sub">Kein Abo, kein Online-Aktivierungszwang, keine Kundenkonten. Dein Pro-Schlüssel wird lokal per Ed25519-Signatur verifiziert.</p>
+        </div>
+
+        <div class="pricing-grid">
+          <!-- Free Plan -->
+          <div class="price-card">
+            <div class="price-top">
+              <span class="badge badge-free">STANDARD</span>
+              <div class="price-amount">0 € <small data-i18n="price.forever">für immer</small></div>
+              <p data-i18n="price.freeDesc">Vollwertiger, kompromissloser Offline-Passwort-Manager für den Alltag.</p>
+            </div>
+            <ul class="price-list">
+              <li data-i18n="price.f1">✓ Unbegrenzte Passwörter, Notizen &amp; Vorlagen</li>
+              <li data-i18n="price.f2">✓ Argon2id + 128-Bit Secret Key + XChaCha20-Poly1305</li>
+              <li data-i18n="price.f3">✓ Integrierter 2FA / TOTP Authenticator (RFC 6238)</li>
+              <li data-i18n="price.f4">✓ Chrome, Edge, Brave, Firefox, Bitwarden &amp; KeePass Import</li>
+              <li data-i18n="price.f5">✓ Druckbares A4-Notfall-Kit &amp; Recovery-Code-Wiederherstellung</li>
+              <li data-i18n="price.f6">✓ Offline-Sicherheitsaudit &amp; optionaler HIBP-Breach-Check</li>
+            </ul>
+            <a href="https://github.com/JelacicBan/aegis-vault/releases/latest/download/AegisVault-x64-setup.exe" class="btn btn-secondary btn-full" data-i18n="price.ctaFree">Kostenlos herunterladen</a>
+          </div>
+
+          <!-- Pro Plan -->
+          <div class="price-card featured">
+            <div class="price-top">
+              <span class="badge badge-pro">PRO TOP-SECRET SUITE</span>
+              <div class="price-amount">29 € <small data-i18n="price.once">einmalig · kein Abo</small></div>
+              <p data-i18n="price.proDesc">Physische Hardware-Sicherheit für Krypto-Seeds, Unternehmer, Journalisten &amp; Security-Profis.</p>
+            </div>
+            <ul class="price-list">
+              <li data-i18n="price.p1">✓ Alle Standard-Features dauerhaft inklusive</li>
+              <li data-i18n="price.p2">✓ USB-Hardware-Key (2FA) + 1-Klick Backup-Stick klonen</li>
+              <li data-i18n="price.p3">✓ Dead-Man's Switch (sofortige RAM-Sperre bei USB-Abzug)</li>
+              <li data-i18n="price.p4">✓ Portable Zero-Footprint USB („Vault to Go“)</li>
+              <li data-i18n="price.p5">✓ Windows Privacy Shield (Anti-Screenshot &amp; Anti-Recording)</li>
+              <li data-i18n="price.p6">✓ Tarn-Tresor / Duress Vault (kryptografisch unsichtbar)</li>
+              <li data-i18n="price.p7">✓ 100 % Offline Ed25519-Lizenz + alle v1.x Updates inklusive</li>
+            </ul>
+            <a href="#buy-pro" id="btn-buy-pro" class="btn btn-primary btn-full" data-i18n="price.ctaPro">Pro Lifetime-Lizenz kaufen — 29 €</a>
+            <p class="price-note" data-i18n="price.guarantee">Zero-Lockout-Garantie: Deine Daten bleiben selbst ohne Lizenz jederzeit entsperrbar.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- =====================================================================
+         FAQ
+         ===================================================================== -->
+    <section id="faq" class="section section-alt">
+      <div class="container faq-wrap">
+        <div class="section-head">
+          <span class="section-tag">FAQ</span>
+          <h2 data-i18n="faq.title">Häufige Fragen</h2>
+        </div>
+
+        <details class="faq-item" open>
+          <summary data-i18n="faq.q1">Funktioniert die Pro-Lizenz wirklich ohne Internetverbindung?</summary>
+          <p data-i18n="faq.a1">Ja, zu 100 %. Du erhältst nach dem Kauf einen kryptografisch mit Ed25519 signierten Lizenzschlüssel (AEGIS-PRO-...). Aegis Vault prüft die Signatur rein mathematisch gegen den eingebetteten öffentlichen Schlüssel — es gibt keinen Lizenzserver und kein „Phone Home“.</p>
+        </details>
+
+        <details class="faq-item">
+          <summary data-i18n="faq.q2">Was passiert, wenn ich meinen USB-Stick verliere?</summary>
+          <p data-i18n="faq.a2">Du kannst jederzeit einen zweiten USB-Stick als Ersatz-Key klonen. Zusätzlich kannst du beim Erstellen das druckbare A4-Notfall-Kit sichern — mit deinem 128-Bit Secret Key lässt sich dein Tresor auf jedem Gerät manuell entsperren.</p>
+        </details>
+
+        <details class="faq-item">
+          <summary data-i18n="faq.q3">Warum meldet Windows SmartScreen bei einer neuen App eventuell eine Warnung?</summary>
+          <p data-i18n="faq.a3">Neue Indie-Software ohne teures EV-Code-Signing-Zertifikat zeigt unter Windows gelegentlich „Windows hat Ihren PC geschützt“. Der komplette Quellcode liegt offen auf GitHub, und jede Release-Datei ist über SHA256SUMS.txt reproduzierbar überprüfbar.</p>
+        </details>
+
+        <details class="faq-item">
+          <summary data-i18n="faq.q4">Kann ich Aegis Vault auch ganz normal ohne USB-Stick benutzen?</summary>
+          <p data-i18n="faq.a4">Ja! Der Standard-Modus funktioniert komplett ohne USB-Stick genau wie jeder moderne Desktop-Passwort-Manager. USB-Hardware-Key, Portable USB und Tarn-Tresor sind jederzeit optional zuschaltbar und wieder rückgängig machbar.</p>
+        </details>
+      </div>
+    </section>
+  </main>
+
+  <!-- =====================================================================
+       FOOTER
+       ===================================================================== -->
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <div>
+        <strong>Aegis Vault</strong> · Offline Zero-Knowledge Password Manager
+        <p class="muted small">Built in Rust · Argon2id · XChaCha20-Poly1305 · Ed25519 Offline Licensing</p>
+      </div>
+      <div class="footer-links">
+        <a href="https://github.com/JelacicBan/aegis-vault" target="_blank" rel="noopener noreferrer">GitHub</a>
+        <a href="https://github.com/JelacicBan/aegis-vault/blob/main/THREAT_MODEL.md" target="_blank" rel="noopener noreferrer">Threat Model</a>
+        <a href="https://github.com/JelacicBan/aegis-vault/blob/main/SECURITY.md" target="_blank" rel="noopener noreferrer">Security</a>
+        <button type="button" class="link-plain" id="btn-open-legal" data-i18n="footer.legal">Impressum &amp; Datenschutz</button>
+      </div>
+    </div>
+  </footer>
+
+  <!-- =====================================================================
+       MODAL: IMPRESSUM & DATENSCHUTZ (TEMPLATE FOR SELLER)
+       ===================================================================== -->
+  <div id="modal-legal" class="modal-overlay hidden" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3>Impressum &amp; Datenschutz</h3>
+        <button type="button" class="close-btn" id="btn-close-legal">&times;</button>
+      </div>
+      <div class="modal-body">
+        <h4>Angaben gemäß § 5 DDG (Vor Veröffentlichung ausfüllen)</h4>
+        <p>
+          <strong>[Dein vollständiger Name / Firmenname]</strong><br />
+          [Straße und Hausnummer]<br />
+          [PLZ Ort, Deutschland]<br />
+          E-Mail: [kontakt@deine-domain.de]<br />
+          USt-IdNr. (falls vorhanden): [DE...]
+        </p>
+        <h4>Datenschutzerklärung (DSGVO)</h4>
+        <p>
+          Diese Website verzichtet vollständig auf Cookies, Analyse-Skripte, externe Webfonts und Tracking-Pixel. Beim Besuch werden ausschließlich technisch notwendige Server-Logdaten durch den Hosting-Anbieter verarbeitet.
+        </p>
+        <p>
+          Die Desktop-Software <strong>Aegis Vault</strong> arbeitet vollständig lokal und offline (Zero-Knowledge). Es werden keinerlei Passwörter, Telemetrie- oder Lizenzdaten an unsere Server übermittelt. Der Kauf von Pro-Lizenzen erfolgt über unseren externen Zahlungsdienstleister (Merchant of Record, z. B. Lemon Squeezy / Paddle), der die Rechnungsstellung und Umsatzsteuerabwicklung übernimmt.
+        </p>
+      </div>
+    </div>
+  </div>
+
+  <!-- Checkout setup notice modal (shown only while CHECKOUT_URL is placeholder) -->
+  <div id="modal-checkout" class="modal-overlay hidden" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3 data-i18n="chk.title">Aegis Vault Pro — Lifetime-Lizenz (29 €)</h3>
+        <button type="button" class="close-btn" id="btn-close-checkout">&times;</button>
+      </div>
+      <div class="modal-body">
+        <p data-i18n="chk.desc">
+          Nach dem Kauf erhältst du sofort deinen offline verifizierten Ed25519-Lizenzschlüssel (<code>AEGIS-PRO-...</code>) per E-Mail. Kopiere ihn in Aegis Vault unter <strong>USB &amp; Top-Secret</strong> — fertig, kein Konto und kein Internet nötig.
+        </p>
+        <p class="muted small" data-i18n="chk.hint">
+          Hinweis für den Betreiber: Trage deinen Lemon-Squeezy- oder Gumroad-Checkout-Link in <code>website/app.js</code> (Konstante <code>CHECKOUT_URL</code>) ein, damit dieser Button direkt zur Kasse weiterleitet.
+        </p>
+        <a href="https://github.com/JelacicBan/aegis-vault/releases/latest" target="_blank" rel="noopener noreferrer" class="btn btn-primary btn-full" data-i18n="chk.dl">Zuerst Aegis Vault kostenlos laden</a>
+      </div>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>

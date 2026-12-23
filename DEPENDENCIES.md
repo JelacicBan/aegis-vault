@@ -32,7 +32,8 @@ Jede direkte Abhängigkeit im Workspace ist bewusst gewählt, aktiv gewartet, un
 | `data-encoding` | Strenge RFC-4648-Base32- und Hex-Kodierung/Dekodierung für Secret Key, Recovery-Code, TOTP-Secrets und IDs. |
 | `totp-rs` | Standardkonforme RFC-6238-TOTP-Implementierung (ohne überflüssige Default-Features). |
 | `zxcvbn` | Realistische Passwort-Entropie- und Musterbewertung für Master-Passwort-Zwang (Score 4/4, >= 14 Zeichen) und Audit. |
-| `csv` | RFC-4180-CSV-Parser für den Import aus Bitwarden und KeePass. |
+| `csv` | RFC-4180-CSV-Parser für den Auto-Import aus Chrome, Edge, Brave, Firefox, Bitwarden und KeePass. |
+| `ed25519-dalek` | Etablierte Pure-Rust-Ed25519-Signaturprüfung (RFC 8032) für 100 % offline verifizierte Open-Core Pro-Lizenzschlüssel (ohne Lizenzserver oder Netzwerkzugriff). |
 | `thiserror` | Strukturierte Fehlerbehandlung ohne Secret-Leaks. |
 
 ## `vault-cli` (`#![forbid(unsafe_code)]`)
@@ -51,8 +52,15 @@ Jede direkte Abhängigkeit im Workspace ist bewusst gewählt, aktiv gewartet, un
 
 | Crate | Zweck & Sicherheitsbegründung |
 |---|---|
-| `tauri` *(v2)* + `tauri-plugin-dialog` | Schlanke native Desktop-App (Windows 11 WebView2 / Linux WebKitGTK) mit strikter Offline-CSP (`connect-src 'none'`), zero `node_modules` und 100 % Rust-Zero-Knowledge-Backend (`vault-core` + `vault-os`). |
+| `tauri` *(v2, Feature `tray-icon`)* + `tauri-plugin-dialog` | Schlanke native Desktop-App (Windows 11 WebView2 / Linux WebKitGTK) mit System-Tray, strikter Offline-CSP (`connect-src 'none'`), zero `node_modules` und 100 % Rust-Zero-Knowledge-Backend (`vault-core` + `vault-os`). |
+| `ureq` + `rustls` *(ring, kein OpenSSL)* | Ausschließlich für den strikt opt-in HIBP-k-Anonymity-Breach-Check per Button im GUI-Audit-Dashboard (nur 5-Zeichen-SHA-1-Präfixe verlassen das Gerät; WebView bleibt komplett offline). |
 | `serde`, `serde_json`, `zxcvbn`, `zeroize` | Typisierte IPC-DTOs, Live-Stärkebewertung und deterministisches Überschreiben von Passwort-Puffern. |
+
+## `aegis-keygen` *(privates Verkäufer-Werkzeug, nicht in öffentlichen Release-Assets)*
+
+| Crate | Zweck & Sicherheitsbegründung |
+|---|---|
+| `clap`, `ed25519-dalek`, `data-encoding`, `getrandom`, `zeroize` | Erzeugt das Ed25519-Signatur-Schlüsselpaar des Herausgebers sowie signierte Offline-Lizenzschlüssel-Batches (`AEGIS-PRO-...`) für Lemon Squeezy / Gumroad. |
 
 ## Entwicklungs- & Test-Abhängigkeiten (`dev-dependencies` / `fuzz`)
 

@@ -8,31 +8,38 @@
 #![deny(warnings)]
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod hibp;
+
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
+use tauri::menu::{Menu, MenuItem};
+use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{Emitter, Manager, State, WebviewWindowBuilder};
 use vault_core::audit::DEFAULT_MAX_PASSWORD_AGE_DAYS;
 use vault_core::model::current_unix_timestamp;
 use vault_core::{
-    audit_vault, create_portable_usb as core_create_portable_usb, detect_portable_mode, fill_random,
-    generate_diceware_passphrase, generate_password, generate_totp_code, import_csv,
-    is_usb_key_still_present, load_secret_key_file, load_usb_binding, load_vault_file,
-    remove_usb_binding, save_secret_key_file, save_usb_binding, save_vault_atomic,
-    scan_for_matching_usb_key, validate_master_password, validate_totp_secret, vault_id_to_hex,
-    write_usb_key, BruteForceGuard, CsvImportFormat, DetectedUsbKey, GeneratorOptions, KdfParams,
-    MasterPassword, SecretKey, UnlockedVault, UsbBindingConfig, UsbKeyRole, VaultEntry, VaultError,
-    DEFAULT_AUTO_LOCK_SECS, MIN_PASSWORD_LENGTH, PORTABLE_DIR_NAME, USB_KEY_DIR_NAME,
-    USB_KEY_FILE_NAME,
+    active_license_pubkey, audit_vault, create_portable_usb as core_create_portable_usb,
+    detect_portable_mode, fill_random, generate_diceware_passphrase, generate_password,
+    generate_totp_code, import_csv, is_usb_key_still_present, load_license_file,
+    load_secret_key_file, load_usb_binding, load_vault_file, remove_license_file,
+    remove_usb_binding, save_license_file, save_secret_key_file, save_usb_binding,
+    save_vault_atomic, scan_for_matching_usb_key, validate_master_password, validate_totp_secret,
+    vault_id_to_hex, write_usb_key, BruteForceGuard, CsvImportFormat, DetectedUsbKey,
+    GeneratorOptions, KdfParams, LicenseInfo, MasterPassword, RecoveryCode, SecretKey,
+    UnlockedVault, UsbBindingConfig, UsbKeyRole, VaultEntry, VaultError, DEFAULT_AUTO_LOCK_SECS,
+    MIN_PASSWORD_LENGTH, PORTABLE_DIR_NAME, USB_KEY_DIR_NAME, USB_KEY_FILE_NAME,
 };
 use vault_os::{
     disable_core_dumps, install_secure_panic_hook, list_removable_drives, secure_delete_file,
     ClipboardGuard, DEFAULT_CLIPBOARD_CLEAR_SECS,
 };
 use zeroize::Zeroizing;
+
+use crate::hibp::{check_vault_breaches_gui, GuiBreachFinding};
 
 #[allow(clippy::struct_excessive_bools)]
 struct SharedState {
@@ -52,6 +59,8 @@ struct SharedState {
     /// Cached `vault_id` from header on disk for lightweight 500 ms USB scanning while locked.
     cached_vault_id: Option<[u8; 16]>,
     usb_binding: Option<UsbBindingConfig>,
+    /// Verified offline Ed25519 Pro license (`None` = Free Standard Edition).
+    license: Option<LicenseInfo>,
     clipboard_guard: Option<ClipboardGuard>,
     last_activity: Instant,
     auto_lock_secs: u64,
@@ -72,6 +81,9 @@ impl SharedState {
         if let Some(w) = startup_warning {
             warnings.push(w);
         }
+        let pubkey = active_license_pubkey();
+        let license = load_license_file(&vault_path, &pubkey).ok().flatten();
+        let pro_active = license.is_some();
         let usb_binding = load_usb_binding(&vault_path).ok().flatten();
         let dead_mans_switch = usb_binding.as_ref().is_none_or(|b| b.dead_mans_switch);
         let cached_vault_id = read_cached_vault_id(&vault_path);
@@ -90,12 +102,27 @@ impl SharedState {
             detected_usb_on_lock,
             cached_vault_id,
             usb_binding,
+            license,
             clipboard_guard: None,
             last_activity: Instant::now(),
             auto_lock_secs: DEFAULT_AUTO_LOCK_SECS,
-            privacy_shield: true,
+            privacy_shield: pro_active,
             dead_mans_switch,
             warnings,
+        }
+    }
+
+    fn is_pro(&self) -> bool {
+        self.license.is_some()
+    }
+
+    fn require_pro(&self, feature: &str) -> Result<(), String> {
+        if self.is_pro() {
+            Ok(())
+        } else {
+            Err(format!(
+                "PRO_REQUIRED:{feature} erfordert Aegis Vault Pro (einmaliger Offline-Lizenzschlüssel)."
+            ))
         }
     }
 
@@ -179,6 +206,15 @@ struct UsbProvisionResultDto {
 }
 
 #[derive(Serialize)]
+struct EmergencyKitDto {
+    vault_id_hex: String,
+    key_generation: u64,
+    secret_key: String,
+    vault_path: String,
+    kdf_summary: String,
+}
+
+#[derive(Serialize)]
 #[allow(clippy::struct_excessive_bools)]
 struct StatusDto {
     vault_exists: bool,
@@ -203,6 +239,10 @@ struct StatusDto {
     usb_detected: Option<UsbKeyBadgeDto>,
     /// Stealth invariant: always `false` inside Duress mode; only reflects truth in Primary mode.
     duress_configured: bool,
+    // Open-Core Offline Pro License status
+    pro_active: bool,
+    license_id: Option<String>,
+    license_tier: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -413,12 +453,15 @@ fn build_status(st: &SharedState) -> StatusDto {
         tags,
         warnings: st.warnings.clone(),
         portable_mode: st.portable_marker.is_some(),
-        privacy_shield: st.privacy_shield,
+        privacy_shield: st.privacy_shield && st.is_pro(),
         dead_mans_switch: st.dead_mans_switch,
         usb_required,
         usb_active: st.active_usb_key.as_ref().map(detected_to_badge),
         usb_detected: st.detected_usb_on_lock.as_ref().map(detected_to_badge),
         duress_configured,
+        pro_active: st.is_pro(),
+        license_id: st.license.as_ref().map(|l| l.key_id_hex.clone()),
+        license_tier: st.license.as_ref().map(|l| l.tier.as_str().to_owned()),
     }
 }
 
@@ -529,13 +572,12 @@ async fn create_vault(
         .await
         .map_err(|_| "Hintergrundaufgabe abgebrochen".to_owned())??;
 
-    let privacy_shield = unlocked.payload().metadata.privacy_shield;
-    let _ = window.set_content_protected(privacy_shield);
-
     {
         let mut st = state
             .lock()
             .map_err(|_| "Interner Sperrfehler".to_owned())?;
+        let privacy_shield = st.is_pro() && unlocked.payload().metadata.privacy_shield;
+        let _ = window.set_content_protected(privacy_shield);
         for w in unlocked.lock_warnings() {
             st.warnings.push(w.clone());
         }
@@ -629,12 +671,11 @@ async fn unlock_vault(
     .await
     .map_err(|_| "Hintergrundaufgabe abgebrochen".to_owned())??;
 
-    let privacy_shield = unlocked.payload().metadata.privacy_shield;
-    let _ = window.set_content_protected(privacy_shield);
-
     let mut st = state
         .lock()
         .map_err(|_| "Interner Sperrfehler".to_owned())?;
+    let privacy_shield = st.is_pro() && unlocked.payload().metadata.privacy_shield;
+    let _ = window.set_content_protected(privacy_shield);
     for w in unlocked.lock_warnings() {
         if !st.warnings.contains(w) {
             st.warnings.push(w.clone());
@@ -1292,6 +1333,7 @@ fn provision_usb_key(
     let mut st = state
         .lock()
         .map_err(|_| "Interner Sperrfehler".to_owned())?;
+    st.require_pro("USB-Hardware-Key")?;
     st.last_activity = Instant::now();
 
     let Some(ref v) = st.vault else {
@@ -1358,6 +1400,7 @@ fn provision_usb_key(
 #[tauri::command]
 #[allow(clippy::needless_pass_by_value)]
 fn restore_local_key_from_usb(state: State<'_, AppHandleState>) -> Result<StatusDto, String> {
+    // Zero-Lockout Guarantee: ALWAYS allowed even without Pro license!
     let mut st = state
         .lock()
         .map_err(|_| "Interner Sperrfehler".to_owned())?;
@@ -1382,6 +1425,7 @@ fn create_portable_usb(
     let mut st = state
         .lock()
         .map_err(|_| "Interner Sperrfehler".to_owned())?;
+    st.require_pro("Portable Top-Secret-USB")?;
     st.last_activity = Instant::now();
 
     let secret_key = st.clone_secret_key_for_op()?;
@@ -1397,6 +1441,12 @@ fn create_portable_usb(
     let portable_dir = core_create_portable_usb(&drive_root, &current_exe, &sealed, &secret_key)
         .map_err(|e| e.to_string())?;
 
+    // Copy active license.key onto the portable stick as well so Pro features work on the go!
+    let src_lic = vault_core::license_path_for(&st.vault_path);
+    if src_lic.is_file() {
+        let _ = std::fs::copy(src_lic, portable_dir.join(vault_core::LICENSE_FILE_NAME));
+    }
+
     Ok(portable_dir.display().to_string())
 }
 
@@ -1407,6 +1457,15 @@ fn set_privacy_shield(
     window: tauri::WebviewWindow,
     state: State<'_, AppHandleState>,
 ) -> Result<StatusDto, String> {
+    {
+        let st = state
+            .lock()
+            .map_err(|_| "Interner Sperrfehler".to_owned())?;
+        if enabled {
+            st.require_pro("Windows Privacy Shield")?;
+        }
+    }
+
     window
         .set_content_protected(enabled)
         .map_err(|e| format!("Privacy Shield konnte nicht umgeschaltet werden: {e}"))?;
@@ -1432,6 +1491,9 @@ fn set_dead_mans_switch(
     let mut st = state
         .lock()
         .map_err(|_| "Interner Sperrfehler".to_owned())?;
+    if enabled {
+        st.require_pro("Dead-Man's Switch")?;
+    }
     st.dead_mans_switch = enabled;
     st.last_activity = Instant::now();
 
@@ -1459,6 +1521,7 @@ async fn configure_duress_vault(
         let st = state
             .lock()
             .map_err(|_| "Interner Sperrfehler".to_owned())?;
+        st.require_pro("Tarn-Tresor (Duress Vault)")?;
         let Some(ref v) = st.vault else {
             return Err("Vault ist gesperrt.".to_owned());
         };
@@ -1507,6 +1570,7 @@ async fn configure_duress_vault(
 #[tauri::command]
 #[allow(clippy::needless_pass_by_value)]
 fn remove_duress_vault(state: State<'_, AppHandleState>) -> Result<StatusDto, String> {
+    // Zero-Lockout Guarantee: removing Duress is always permitted.
     let mut st = state
         .lock()
         .map_err(|_| "Interner Sperrfehler".to_owned())?;
@@ -1519,6 +1583,270 @@ fn remove_duress_vault(state: State<'_, AppHandleState>) -> Result<StatusDto, St
     };
     save_vault_atomic(&st.vault_path, &updated).map_err(|e| e.to_string())?;
     Ok(build_status(&st))
+}
+
+// ============================================================================
+// v1.0.0 Commercial Open-Core Licensing, GUI Recovery, Backup Restore & HIBP
+// ============================================================================
+
+#[tauri::command]
+#[allow(clippy::needless_pass_by_value)]
+fn activate_license(
+    license_key: String,
+    window: tauri::WebviewWindow,
+    state: State<'_, AppHandleState>,
+) -> Result<StatusDto, String> {
+    let pubkey = active_license_pubkey();
+    let mut st = state
+        .lock()
+        .map_err(|_| "Interner Sperrfehler".to_owned())?;
+    let info = save_license_file(&st.vault_path, &license_key, &pubkey)
+        .map_err(|e| format!("Lizenzschlüssel ungültig: {e}"))?;
+    st.license = Some(info);
+    st.privacy_shield = true;
+    let _ = window.set_content_protected(true);
+    Ok(build_status(&st))
+}
+
+#[tauri::command]
+#[allow(clippy::needless_pass_by_value)]
+fn deactivate_license(
+    window: tauri::WebviewWindow,
+    state: State<'_, AppHandleState>,
+) -> Result<StatusDto, String> {
+    let mut st = state
+        .lock()
+        .map_err(|_| "Interner Sperrfehler".to_owned())?;
+    remove_license_file(&st.vault_path).map_err(|e| e.to_string())?;
+    st.license = None;
+    st.privacy_shield = false;
+    let _ = window.set_content_protected(false);
+    Ok(build_status(&st))
+}
+
+#[tauri::command]
+async fn recover_vault_with_code(
+    recovery_code: String,
+    new_master_password: String,
+    secret_key_manual: Option<String>,
+    window: tauri::WebviewWindow,
+    state: State<'_, AppHandleState>,
+) -> Result<StatusDto, String> {
+    let (vault_path, key_path) = {
+        let st = state
+            .lock()
+            .map_err(|_| "Interner Sperrfehler".to_owned())?;
+        (st.vault_path.clone(), st.key_path.clone())
+    };
+
+    let rec = RecoveryCode::parse_formatted(&recovery_code).map_err(|e| e.to_string())?;
+    let new_mp = MasterPassword::new(new_master_password);
+    validate_master_password(&new_mp, &[]).map_err(|e| e.to_string())?;
+    let manual_sk = secret_key_manual.map(Zeroizing::new);
+
+    let (unlocked, used_secret_key, used_usb) = tauri::async_runtime::spawn_blocking(
+        move || -> Result<(UnlockedVault, SecretKey, Option<DetectedUsbKey>), String> {
+            let mut bf = BruteForceGuard::load_for_vault(&vault_path).map_err(|e| e.to_string())?;
+            bf.check_allowed().map_err(|e| e.to_string())?;
+
+            let vault_file = load_vault_file(&vault_path).map_err(|e| e.to_string())?;
+            let (secret_key, used_usb) =
+                if let Some((usb_meta, usb_sk)) = scan_for_matching_usb_key(&vault_file.header.vault_id) {
+                    (usb_sk, Some(usb_meta))
+                } else if key_path.exists() {
+                    (load_secret_key_file(&key_path).map_err(|e| e.to_string())?, None)
+                } else if let Some(raw) = manual_sk.as_deref().filter(|s| !s.trim().is_empty()) {
+                    (SecretKey::parse_formatted(raw).map_err(|e| e.to_string())?, None)
+                } else {
+                    return Err("128-Bit Secret Key erforderlich (USB-Stick oder manuelle Eingabe).".to_owned());
+                };
+
+            let kdf_params = vault_file.header.kdf_params;
+            match UnlockedVault::recover_with_code(
+                &vault_file,
+                &rec,
+                &new_mp,
+                &secret_key,
+                kdf_params,
+            ) {
+                Ok((unlocked, updated_file)) => {
+                    save_vault_atomic(&vault_path, &updated_file).map_err(|e| e.to_string())?;
+                    let _ = bf.record_success();
+                    Ok((unlocked, secret_key, used_usb))
+                }
+                Err(VaultError::AuthenticationFailed) => {
+                    let delay = bf.record_failure().unwrap_or(0);
+                    if delay > 0 {
+                        Err(format!("Ungültiger Recovery-Code. Nächster Versuch in {delay}s."))
+                    } else {
+                        Err("Ungültiger Recovery-Code.".to_owned())
+                    }
+                }
+                Err(e) => Err(e.to_string()),
+            }
+        },
+    )
+    .await
+    .map_err(|_| "Hintergrundaufgabe abgebrochen".to_owned())??;
+
+    let mut st = state
+        .lock()
+        .map_err(|_| "Interner Sperrfehler".to_owned())?;
+    let shield_active = st.is_pro() && unlocked.payload().metadata.privacy_shield;
+    let _ = window.set_content_protected(shield_active);
+    st.privacy_shield = shield_active;
+    st.cached_vault_id = Some(unlocked.header().vault_id);
+    st.auto_lock_secs = unlocked.payload().metadata.auto_lock_secs;
+    st.active_secret_key = Some(used_secret_key);
+    st.active_usb_key = used_usb;
+    st.vault = Some(unlocked);
+    st.last_activity = Instant::now();
+    Ok(build_status(&st))
+}
+
+#[tauri::command]
+async fn import_encrypted_backup(
+    backup_path: String,
+    key_path: String,
+    export_password: String,
+    state: State<'_, AppHandleState>,
+) -> Result<usize, String> {
+    {
+        let st = state
+            .lock()
+            .map_err(|_| "Interner Sperrfehler".to_owned())?;
+        if st.vault.is_none() {
+            return Err("Vault muss entsperrt sein.".to_owned());
+        }
+    }
+
+    let exp_mp = MasterPassword::new(export_password);
+    let bp = PathBuf::from(&backup_path);
+    let kp = PathBuf::from(&key_path);
+
+    let imported_entries =
+        tauri::async_runtime::spawn_blocking(move || -> Result<Vec<VaultEntry>, String> {
+            let export_file = load_vault_file(&bp).map_err(|e| e.to_string())?;
+            let export_sk = load_secret_key_file(&kp).map_err(|e| e.to_string())?;
+            let opened =
+                UnlockedVault::open(&export_file, &exp_mp, &export_sk).map_err(|e| e.to_string())?;
+            Ok(opened.payload().entries.clone())
+        })
+        .await
+        .map_err(|_| "Hintergrundaufgabe abgebrochen".to_owned())??;
+
+    let count = imported_entries.len();
+    let mut st = state
+        .lock()
+        .map_err(|_| "Interner Sperrfehler".to_owned())?;
+    st.last_activity = Instant::now();
+    {
+        let Some(ref mut v) = st.vault else {
+            return Err("Vault ist gesperrt.".to_owned());
+        };
+        for entry in imported_entries {
+            v.payload_mut()
+                .add_entry(entry)
+                .map_err(|e| e.to_string())?;
+        }
+    }
+    st.persist()?;
+    Ok(count)
+}
+
+#[tauri::command]
+async fn get_emergency_kit(
+    master_password: String,
+    state: State<'_, AppHandleState>,
+) -> Result<EmergencyKitDto, String> {
+    let (vault_path, secret_key) = {
+        let st = state
+            .lock()
+            .map_err(|_| "Interner Sperrfehler".to_owned())?;
+        if st.vault.is_none() {
+            return Err("Vault ist gesperrt.".to_owned());
+        }
+        (st.vault_path.clone(), st.clone_secret_key_for_op()?)
+    };
+
+    let mp = MasterPassword::new(master_password);
+    tauri::async_runtime::spawn_blocking(move || -> Result<EmergencyKitDto, String> {
+        let vf = load_vault_file(&vault_path).map_err(|e| e.to_string())?;
+        let unlocked = UnlockedVault::open(&vf, &mp, &secret_key).map_err(|e| e.to_string())?;
+        if unlocked.is_duress_mode() {
+            return Err("Falsches Master-Passwort.".to_owned());
+        }
+        let params = vf.header.kdf_params;
+        Ok(EmergencyKitDto {
+            vault_id_hex: vault_id_to_hex(&vf.header.vault_id),
+            key_generation: vf.header.key_generation,
+            secret_key: secret_key.to_formatted().as_str().to_owned(),
+            vault_path: vault_path.display().to_string(),
+            kdf_summary: format!(
+                "Argon2id · {} MiB RAM · {} Iterationen · {} Lanes",
+                params.memory_kib / 1024,
+                params.iterations,
+                params.parallelism
+            ),
+        })
+    })
+    .await
+    .map_err(|_| "Hintergrundaufgabe abgebrochen".to_owned())?
+}
+
+#[tauri::command]
+#[allow(clippy::needless_pass_by_value)]
+fn open_entry_url(url: String) -> Result<(), String> {
+    let trimmed = url.trim();
+    if !(trimmed.starts_with("https://") || trimmed.starts_with("http://")) {
+        return Err("Aus Sicherheitsgründen dürfen nur https:// oder http:// URLs geöffnet werden.".to_owned());
+    }
+    if trimmed.chars().any(|c| c.is_control() || c == '"' || c == '`' || c == '&' || c == '|' || c == ';') {
+        return Err("URL enthält unzulässige Zeichen.".to_owned());
+    }
+
+    #[cfg(target_os = "windows")]
+    {
+        std::process::Command::new("rundll32")
+            .args(["url.dll,FileProtocolHandler", trimmed])
+            .spawn()
+            .map_err(|e| format!("Browser konnte nicht geöffnet werden: {e}"))?;
+    }
+    #[cfg(target_os = "macos")]
+    {
+        std::process::Command::new("open")
+            .arg(trimmed)
+            .spawn()
+            .map_err(|e| format!("Browser konnte nicht geöffnet werden: {e}"))?;
+    }
+    #[cfg(all(unix, not(target_os = "macos")))]
+    {
+        std::process::Command::new("xdg-open")
+            .arg(trimmed)
+            .spawn()
+            .map_err(|e| format!("Browser konnte nicht geöffnet werden: {e}"))?;
+    }
+    Ok(())
+}
+
+#[tauri::command]
+async fn run_breach_check(
+    state: State<'_, AppHandleState>,
+) -> Result<Vec<GuiBreachFinding>, String> {
+    let payload_snapshot = {
+        let mut st = state
+            .lock()
+            .map_err(|_| "Interner Sperrfehler".to_owned())?;
+        st.last_activity = Instant::now();
+        let Some(ref v) = st.vault else {
+            return Err("Vault ist gesperrt.".to_owned());
+        };
+        v.payload().clone()
+    };
+
+    tauri::async_runtime::spawn_blocking(move || check_vault_breaches_gui(&payload_snapshot))
+        .await
+        .map_err(|_| "Hintergrundaufgabe abgebrochen".to_owned())?
 }
 
 fn build_realistic_decoy_entries() -> Result<Vec<VaultEntry>, String> {
@@ -1609,7 +1937,11 @@ fn main() {
         ephemeral_webview_dir,
         startup_warning,
     )));
+    let initial_shield = shared
+        .lock()
+        .is_ok_and(|s| s.privacy_shield && s.is_pro());
     let watchdog_state = Arc::clone(&shared);
+    let tray_state = Arc::clone(&shared);
     let exit_state = Arc::clone(&shared);
 
     let app = tauri::Builder::default()
@@ -1617,14 +1949,68 @@ fn main() {
         .manage(shared)
         .setup(move |app| {
             // Create main window programmatically so Portable Mode uses an ephemeral
-            // WebView2 data directory and Windows Privacy Shield is active from frame 1.
+            // WebView2 data directory and Pro Privacy Shield applies from frame 1.
             if let Some(win_cfg) = app.config().app.windows.first() {
                 let mut builder = WebviewWindowBuilder::from_config(app, win_cfg)?;
                 if let Some(ref dir) = ephem_for_setup {
                     builder = builder.data_directory(dir.clone());
                 }
-                let window = builder.content_protected(true).build()?;
-                let _ = window.set_content_protected(true);
+                let window = builder.content_protected(initial_shield).build()?;
+                let _ = window.set_content_protected(initial_shield);
+            }
+
+            // Native System Tray Icon (Open / Lock Now / Quit)
+            if let (Ok(show_item), Ok(lock_item), Ok(quit_item)) = (
+                MenuItem::with_id(app, "tray_show", "Aegis Vault öffnen / Open", true, None::<&str>),
+                MenuItem::with_id(app, "tray_lock", "Sofort sperren / Lock Now", true, None::<&str>),
+                MenuItem::with_id(app, "tray_quit", "Beenden / Quit", true, None::<&str>),
+            ) {
+                if let Ok(tray_menu) = Menu::with_items(app, &[&show_item, &lock_item, &quit_item]) {
+                    let tray_st = Arc::clone(&tray_state);
+                    let mut tray_builder = TrayIconBuilder::new()
+                        .tooltip("Aegis Vault — Zero-Knowledge")
+                        .menu(&tray_menu)
+                        .on_menu_event(move |app_handle, event| match event.id.as_ref() {
+                            "tray_show" => {
+                                if let Some(win) = app_handle.get_webview_window("main") {
+                                    let _ = win.unminimize();
+                                    let _ = win.show();
+                                    let _ = win.set_focus();
+                                }
+                            }
+                            "tray_lock" => {
+                                if let Ok(mut guard) = tray_st.lock() {
+                                    guard.lock_and_zeroize();
+                                }
+                                let _ = app_handle.emit("vault-auto-locked", ());
+                            }
+                            "tray_quit" => {
+                                if let Ok(mut guard) = tray_st.lock() {
+                                    guard.lock_and_zeroize();
+                                }
+                                app_handle.exit(0);
+                            }
+                            _ => {}
+                        })
+                        .on_tray_icon_event(|tray, event| {
+                            if let TrayIconEvent::Click {
+                                button: MouseButton::Left,
+                                button_state: MouseButtonState::Up,
+                                ..
+                            } = event
+                            {
+                                if let Some(win) = tray.app_handle().get_webview_window("main") {
+                                    let _ = win.unminimize();
+                                    let _ = win.show();
+                                    let _ = win.set_focus();
+                                }
+                            }
+                        });
+                    if let Some(icon) = app.default_window_icon() {
+                        tray_builder = tray_builder.icon(icon.clone());
+                    }
+                    let _ = tray_builder.build(app);
+                }
             }
 
             // 500 ms security watchdog: Auto-Lock + Dead-Man's Switch + Lockscreen USB Auto-Detect.
@@ -1756,6 +2142,13 @@ fn main() {
             set_dead_mans_switch,
             configure_duress_vault,
             remove_duress_vault,
+            activate_license,
+            deactivate_license,
+            recover_vault_with_code,
+            import_encrypted_backup,
+            get_emergency_kit,
+            open_entry_url,
+            run_breach_check,
         ])
         .build(tauri::generate_context!());
 

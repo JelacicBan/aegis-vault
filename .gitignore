@@ -8,4 +8,5 @@
 *.aegis.bak
 *.lockstate
 *.key
+*.secret
 /crates/vault-gui/gen/schemas

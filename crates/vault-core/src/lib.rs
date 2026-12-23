@@ -12,6 +12,7 @@ pub mod error;
 pub mod format;
 pub mod generator;
 pub mod import_export;
+pub mod license;
 pub mod model;
 pub mod secrets;
 pub mod storage;
@@ -34,6 +35,11 @@ pub use format::{
 };
 pub use generator::{generate_diceware_passphrase, generate_password, GeneratorOptions};
 pub use import_export::{import_csv, CsvImportFormat, PlaintextExportEntry};
+pub use license::{
+    active_license_pubkey, current_license_day, license_path_for, load_license_file,
+    parse_pubkey_hex, remove_license_file, save_license_file, sign_license_key, verify_license_key,
+    LicenseInfo, LicenseTier, LICENSE_FILE_NAME,
+};
 pub use model::{
     PasswordHistoryEntry, VaultEntry, VaultMetadata, VaultPayload, DEFAULT_AUTO_LOCK_SECS,
     MAX_ENTRIES,

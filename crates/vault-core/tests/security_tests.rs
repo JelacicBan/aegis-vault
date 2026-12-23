@@ -775,3 +775,86 @@ fn legacy_v1_vault_opens_and_upgrades_cleanly_to_v2() {
     assert!(opened_duress.is_duress_mode());
 }
 
+#[test]
+fn ed25519_offline_license_sign_verify_and_forgery_rejection() {
+    // Deterministic 32-byte test seed (matches RFC 8032 test vector 1 pubkey = DEV_FALLBACK_PUBKEY_HEX!)
+    let seed = [
+        0x9d, 0x61, 0xb1, 0x9d, 0xef, 0xfd, 0x5a, 0x60, 0xba, 0x84, 0x4a, 0xf4, 0x92, 0xec, 0x2c,
+        0xc4, 0x44, 0x49, 0xc5, 0x69, 0x7b, 0x32, 0x69, 0x19, 0x70, 0x3b, 0xac, 0x03, 0x1c, 0xae,
+        0x7f, 0x60,
+    ];
+    let pubkey = vault_core::parse_pubkey_hex(
+        "d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a",
+    )
+    .expect("pubkey");
+
+    let key = vault_core::sign_license_key(
+        &seed,
+        vault_core::LicenseTier::ProLifetime,
+        356,
+        [0x01, 0x23, 0x45, 0x67, 0x89, 0xab, 0xcd, 0xef],
+    )
+    .expect("sign");
+    assert!(key.starts_with("AEGIS-PRO-"));
+
+    let info = vault_core::verify_license_key(&key, &pubkey).expect("verify");
+    assert_eq!(info.tier, vault_core::LicenseTier::ProLifetime);
+    assert_eq!(info.issued_day, 356);
+    assert_eq!(info.key_id_hex, "0123456789abcdef");
+
+    // 1. Mutating any character in the signed key MUST fail Ed25519 verification!
+    let mut forged = key.clone().into_bytes();
+    let last_idx = forged.len() - 2;
+    forged[last_idx] = if forged[last_idx] == b'A' { b'B' } else { b'A' };
+    let forged_str = String::from_utf8(forged).expect("utf8");
+    assert!(vault_core::verify_license_key(&forged_str, &pubkey).is_err());
+
+    // 2. Wrong public key MUST fail verification!
+    let wrong_seed = [0x42u8; 32];
+    let wrong_key = vault_core::sign_license_key(
+        &wrong_seed,
+        vault_core::LicenseTier::ProLifetime,
+        10,
+        [1u8; 8],
+    )
+    .expect("sign wrong");
+    assert!(vault_core::verify_license_key(&wrong_key, &pubkey).is_err());
+
+    // 3. Persistence roundtrip next to a vault file.
+    let dir = tempfile::tempdir().expect("tempdir");
+    let vp = dir.path().join("vault.aegis");
+    let saved = vault_core::save_license_file(&vp, &key, &pubkey).expect("save license");
+    assert_eq!(saved, info);
+    let loaded = vault_core::load_license_file(&vp, &pubkey)
+        .expect("load license")
+        .expect("present");
+    assert_eq!(loaded, info);
+    vault_core::remove_license_file(&vp).expect("remove license");
+    assert!(vault_core::load_license_file(&vp, &pubkey)
+        .expect("load after remove")
+        .is_none());
+}
+
+#[test]
+fn chrome_edge_and_firefox_csv_auto_import() {
+    // Chrome / Edge / Brave format (including UTF-8 BOM + missing name fallback)
+    let chrome_csv = "\u{feff}name,url,username,password,note\n\
+        GitHub,https://github.com/login,octocat,Str0ng!Chrome#Pass,dev account\n\
+        ,https://www.amazon.de/ap/signin,shopper@mail.de,Amz!Pass2026#99,\n";
+    let chrome_entries =
+        import_csv(chrome_csv.as_bytes(), CsvImportFormat::Auto).expect("chrome csv");
+    assert_eq!(chrome_entries.len(), 2);
+    assert_eq!(chrome_entries[0].title, "GitHub");
+    assert_eq!(chrome_entries[0].notes.as_deref(), Some("dev account"));
+    assert_eq!(chrome_entries[1].title, "amazon.de");
+
+    // Firefox format
+    let firefox_csv = b"url,username,password,httpRealm,formActionOrigin,guid,timeCreated,timeLastUsed,timePasswordChanged\n\
+        https://mail.proton.me,alice@proton.me,Pr0ton!Strong#2026,,https://mail.proton.me,{abc},1,2,3\n";
+    let ff_entries = import_csv(firefox_csv, CsvImportFormat::Auto).expect("firefox csv");
+    assert_eq!(ff_entries.len(), 1);
+    assert_eq!(ff_entries[0].title, "mail.proton.me");
+    assert_eq!(ff_entries[0].username, "alice@proton.me");
+}
+
+

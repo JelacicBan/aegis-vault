@@ -6,10 +6,12 @@ use crate::model::VaultEntry;
 /// Supported CSV import formats.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CsvImportFormat {
-    /// Detect Bitwarden or `KeePass` CSV automatically from column headers.
+    /// Detect Bitwarden, `KeePass`, Chrome/Edge/Brave, or Firefox CSV automatically from headers.
     Auto,
     Bitwarden,
     KeePass,
+    Chrome,
+    Firefox,
 }
 
 /// Serializable plaintext export record (only used after explicit warning & double confirmation).
@@ -44,7 +46,7 @@ impl<'a> From<&'a VaultEntry> for PlaintextExportEntry<'a> {
     }
 }
 
-/// Imports entries from a Bitwarden or `KeePass` CSV export.
+/// Imports entries from a Bitwarden, `KeePass`, Chrome/Edge/Brave, or Firefox CSV export.
 ///
 /// Enforces a hard input size limit (32 MiB) to prevent memory exhaustion.
 pub fn import_csv(
@@ -66,7 +68,7 @@ pub fn import_csv(
         .headers()
         .map_err(|e| VaultError::ImportError(format!("failed reading CSV headers: {e}")))?
         .iter()
-        .map(|h| h.trim().to_lowercase())
+        .map(|h| h.trim().trim_start_matches('\u{feff}').to_lowercase())
         .collect();
 
     let resolved = match format {
@@ -81,6 +83,8 @@ pub fn import_csv(
         let entry = match resolved {
             CsvImportFormat::Bitwarden => parse_bitwarden_row(&headers, &record)?,
             CsvImportFormat::KeePass => parse_keepass_row(&headers, &record)?,
+            CsvImportFormat::Chrome => parse_chrome_row(&headers, &record)?,
+            CsvImportFormat::Firefox => parse_firefox_row(&headers, &record)?,
             CsvImportFormat::Auto => unreachable!(),
         };
         if let Some(e) = entry {
@@ -97,13 +101,26 @@ fn detect_format(headers: &[String]) -> Result<CsvImportFormat, VaultError> {
     }
     if headers
         .iter()
+        .any(|h| h == "httprealm" || h == "formactionorigin" || h == "timepasswordchanged")
+    {
+        return Ok(CsvImportFormat::Firefox);
+    }
+    if headers
+        .iter()
         .any(|h| h == "title" || h == "account" || h == "login name")
         && headers.iter().any(|h| h == "password")
     {
         return Ok(CsvImportFormat::KeePass);
     }
+    if headers.iter().any(|h| h == "url")
+        && headers.iter().any(|h| h == "username")
+        && headers.iter().any(|h| h == "password")
+    {
+        return Ok(CsvImportFormat::Chrome);
+    }
     Err(VaultError::ImportError(
-        "could not auto-detect Bitwarden or KeePass CSV format from headers".to_owned(),
+        "could not auto-detect Chrome/Edge, Firefox, Bitwarden, or KeePass CSV format from headers"
+            .to_owned(),
     ))
 }
 
@@ -124,6 +141,27 @@ fn non_empty(s: &str) -> Option<String> {
     } else {
         Some(s.to_owned())
     }
+}
+
+fn title_from_url_or_fallback(url: &str, fallback: &str) -> String {
+    let trimmed = url.trim();
+    if let Some(after_scheme) = trimmed
+        .strip_prefix("https://")
+        .or_else(|| trimmed.strip_prefix("http://"))
+    {
+        let host = after_scheme
+            .split(['/', ':', '?', '#'])
+            .next()
+            .unwrap_or("")
+            .trim_start_matches("www.");
+        if !host.is_empty() {
+            return host.to_owned();
+        }
+    }
+    if !trimmed.is_empty() {
+        return trimmed.to_owned();
+    }
+    fallback.to_owned()
 }
 
 fn parse_bitwarden_row(
@@ -182,5 +220,48 @@ fn parse_keepass_row(
     if !group.is_empty() {
         entry.tags.push(group.to_owned());
     }
+    Ok(Some(entry))
+}
+
+fn parse_chrome_row(
+    headers: &[String],
+    record: &csv::StringRecord,
+) -> Result<Option<VaultEntry>, VaultError> {
+    let raw_url = get_col(headers, record, &["url"]);
+    let raw_name = get_col(headers, record, &["name"]);
+    let username = get_col(headers, record, &["username"]);
+    let password = get_col(headers, record, &["password"]);
+    if raw_name.is_empty() && raw_url.is_empty() && password.is_empty() {
+        return Ok(None);
+    }
+    let title = if raw_name.is_empty() {
+        title_from_url_or_fallback(raw_url, "Imported Login")
+    } else {
+        raw_name.to_owned()
+    };
+    let notes = non_empty(get_col(headers, record, &["note", "notes"]));
+
+    let mut entry = VaultEntry::new(title, username.to_owned(), password.to_owned())?;
+    entry.url = non_empty(raw_url);
+    entry.notes = notes;
+    entry.tags.push("browser-import".to_owned());
+    Ok(Some(entry))
+}
+
+fn parse_firefox_row(
+    headers: &[String],
+    record: &csv::StringRecord,
+) -> Result<Option<VaultEntry>, VaultError> {
+    let raw_url = get_col(headers, record, &["url"]);
+    let username = get_col(headers, record, &["username"]);
+    let password = get_col(headers, record, &["password"]);
+    if raw_url.is_empty() && password.is_empty() {
+        return Ok(None);
+    }
+    let title = title_from_url_or_fallback(raw_url, "Firefox Login");
+
+    let mut entry = VaultEntry::new(title, username.to_owned(), password.to_owned())?;
+    entry.url = non_empty(raw_url);
+    entry.tags.push("firefox-import".to_owned());
     Ok(Some(entry))
 }

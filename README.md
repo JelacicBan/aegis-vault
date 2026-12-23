@@ -1,35 +1,33 @@
-# Aegis Vault — Local Offline-First Zero-Knowledge Password Manager
+# Aegis Vault v1.0.0 — Local Offline-First Zero-Knowledge Password Manager
 
-**Aegis Vault** ist ein lokaler, offline-first Zero-Knowledge-Passwort-Manager in Rust für **Windows 11**, **Linux** und **macOS** — mit **schlanker nativer Desktop-GUI**, Terminal-UI (TUI) und CLI.
+**Aegis Vault** ist ein lokaler, offline-first Zero-Knowledge-Passwort-Manager in Rust für **Windows 11**, **Linux** und **macOS** — mit **nativer Obsidian Desktop-GUI**, Terminal-UI (TUI) und CLI.
 
-- **Kommerzielle Obsidian Desktop-GUI (`aegis-vault-gui`):** Gebaut mit **Tauri v2** (natives Windows-11-WebView2, null `node_modules`, strikte Offline-CSP `connect-src 'none'`, eigenes Aegis-App-Icon, kein Konsolenfenster). 3-Spalten-Workspace im Obsidian-Design mit farbcodierter Passwort-Anzeige, animiertem 2FA/TOTP-Countdown-Ring, 1-Klick-Kopieren mit schwebendem 15-s-Auto-Clear-Balken, Slide-Over-Editor, Passwort- & EFF-Diceware-Generator, Security-Score-Dashboard sowie In-App-Backup & CSV-Import.
-- **Standard-Modus + Top-Secret USB Suite (neu in `v0.4.0`):**
-  - **Standard-Modus (Default):** Einfach lokal mit Master-Passwort entsperren — null Hürden im Alltag.
-  - **USB-Hardware-Key (2FA) & Backup-Stick:** Beliebiger USB-Stick als physischer Entsperr-Schlüssel (`AEGIS-KEY/aegis.key`) inkl. 1-Klick-Backup-Stick-Klonen und sicherem Entfernen des lokalen PC-Keys.
-  - **Dead-Man's Switch (< 1 s):** USB-Stick abziehen = sofortiges Sperren, RAM-`zeroize` & Clipboard-Löschung.
-  - **Portable Top-Secret-USB („Vault to Go“):** 1-Klick Zero-Footprint-USB-Stick (`AegisVault.exe` + Vault auf dem Stick, keine Spuren in `%APPDATA%`, ephemerer WebView2-Cache).
-  - **Windows Privacy Shield:** Native `WDA_EXCLUDEFROMCAPTURE`-API blockiert Screenshots, Snipping Tool, OBS & Screen-Share.
-  - **Tarn-Tresor (Duress-Passwort):** Zweites Notfall-Passwort öffnet einen glaubwürdigen Köder-Tresor; `VaultFormat v2` nutzt zwei kryptografisch ununterscheidbare Slots + 8-KiB-Padding (100 % rückwärtskompatibel mit `v1`-Vaults).
-- **Zero-Knowledge & Offline-First:** Kein Cloud-Zwang, keine Telemetrie, keinerlei Netzwerkzugriffe im Normalbetrieb (optionaler HIBP k-Anonymity Breach-Check standardmäßig AUS).
+- **Kommerzielle Obsidian Desktop-GUI (`aegis-vault-gui`):** Gebaut mit **Tauri v2** (natives Windows-11-WebView2, null `node_modules`, strikte Offline-CSP `connect-src 'none'`, System-Tray, DE/EN-Umschalter). 3-Spalten-Workspace mit farbcodierter Passwort-Anzeige, animiertem 2FA/TOTP-Countdown-Ring, 1-Klick-Kopieren (15-s-Auto-Clear), Schnellvorlagen (Login, Krypto-Seed, Bank/Karte, Notiz), Chrome/Edge/Brave/Firefox/Bitwarden/KeePass-Import, GUI-Recovery-Code-Wiederherstellung, druckbarem A4-Notfall-Kit (PDF), Security-Score-Dashboard inkl. opt-in HIBP-Breach-Check sowie verschlüsseltem `.aegis`-Backup & Restore.
+- **Open-Core Modell (100 % Offline Ed25519-Lizenzen + Zero-Lockout-Garantie):**
+  - **Standard-Modus (dauerhaft kostenlos):** Unbegrenzte Passwörter, TOTP 2FA, Generator, Audit, Browser-Import, Notfall-PDF, Backups, Recovery und System-Tray.
+  - **Pro Top-Secret Suite (Offline-Lizenz `AEGIS-PRO-...`):**
+    - **USB-Hardware-Key (2FA) & Backup-Stick:** Beliebiger USB-Stick als physischer Entsperr-Schlüssel (`AEGIS-KEY/aegis.key`) inkl. 1-Klick-Backup-Stick-Klonen.
+    - **Dead-Man's Switch (< 1 s):** USB-Stick abziehen = sofortiges Sperren, RAM-`zeroize` & Clipboard-Löschung.
+    - **Portable Top-Secret-USB („Vault to Go“):** 1-Klick Zero-Footprint-USB-Stick (`AegisVault.exe` + Vault auf dem Stick, keine Spuren in `%APPDATA%`).
+    - **Windows Privacy Shield:** Native `WDA_EXCLUDEFROMCAPTURE`-API blockiert Screenshots, Snipping Tool, OBS & Screen-Share.
+    - **Tarn-Tresor (Duress-Passwort):** Zweites Notfall-Passwort öffnet einen glaubwürdigen Köder-Tresor; `VaultFormat v2` nutzt zwei kryptografisch ununterscheidbare Slots + 8-KiB-Padding.
 - **Kryptografie auf Höchststandard:** Argon2id (auf dem Gerät kalibriert, mind. 64 MiB / 3 Iterationen / 4 Lanes) + getrennt gespeicherter **128-Bit Secret Key** (HKDF-SHA256) + zweistufiges **XChaCha20-Poly1305** (192-Bit-Zufallsnonces, Header als AAD).
 - **Laufzeithärtung:** `VirtualLock`/`mlock`, Core-/Crash-Dump-Sperre, Auto-Lock (Standard 2 Min.), Windows-11-Clipboard-Schutz (kein Verlauf/Cloud-Sync, 15 s Auto-Clear), persistente Brute-Force-Bremse.
 
-Dokumentation: [THREAT_MODEL.md](THREAT_MODEL.md) · [SECURITY.md](SECURITY.md) · [DEPENDENCIES.md](DEPENDENCIES.md)
+Dokumentation: [THREAT_MODEL.md](THREAT_MODEL.md) · [SECURITY.md](SECURITY.md) · [DEPENDENCIES.md](DEPENDENCIES.md) · Landingpage: [`website/`](website/)
 
 ---
 
 ## 30-Sekunden-Schnellstart (Easy Install)
 
-### Option A: Windows 11 — 1-Zeilen-Installer (empfohlen: Desktop-GUI + CLI, SHA-256-geprüft)
-In **PowerShell** einfügen:
+### Option A: Windows 11 — Offizieller Setup-Installer (Empfohlen)
+1. Lade **`AegisVault-x64-setup.exe`** (Deutsch & Englisch, Startmenü-Eintrag, saubere Deinstallation) oder **`AegisVault-x64.msi`** aus den [GitHub Releases](https://github.com/JelacicBan/aegis-vault/releases/latest) herunter.
+2. Doppelklick auf den Installer — fertig!
+
+### Option B: Windows 11 — 1-Zeilen PowerShell-Installer (Portable GUI + CLI, SHA-256-geprüft)
 ```powershell
 irm https://raw.githubusercontent.com/JelacicBan/aegis-vault/main/install.ps1 | iex
 ```
-Danach einfach **„Aegis Vault“ auf dem Desktop oder im Startmenü** anklicken! (Für Power-User steht zusätzlich `aegis-vault` im Terminal bereit — beide teilen denselben verschlüsselten Vault.)
-
-### Option B: Windows 11 — Direkt-Download (Portable `.exe`, ohne Installation)
-1. Lade `aegis-vault-gui-windows-x86_64.exe` aus den [GitHub Releases](https://github.com/JelacicBan/aegis-vault/releases/latest) herunter.
-2. **Doppelklick** auf die `.exe` — beim ersten Start führt dich das Fenster in 2 Schritten durch die Einrichtung, danach bist du direkt im Vault!
 
 ### Option C: Linux (x86_64) — 1-Zeilen-Installer (Desktop-GUI + CLI, SHA-256-geprüft)
 ```bash
@@ -37,12 +35,26 @@ curl -fsSL https://raw.githubusercontent.com/JelacicBan/aegis-vault/main/install
 aegis-vault-gui
 ```
 
-### Option D: Selbst aus dem Quellcode bauen
+### Option D: Selbst aus dem Quellcode bauen (inkl. eigenem Pro-Lizenz-Pubkey)
 ```bash
 git clone https://github.com/JelacicBan/aegis-vault.git
 cd aegis-vault
+# Optional: eigener 64-Hex-Ed25519-Public-Key aus `aegis-keygen init-keypair`
+# export AEGIS_LICENSE_PUBKEY_HEX="<64-hex-chars>"
 cargo build --release --workspace
 ```
+
+### Verkäufer-Setup (Offline-Lizenzen mit `aegis-keygen` & Landingpage)
+1. **Ed25519-Schlüsselpaar lokal erzeugen** (private `.secret`-Datei **niemals** einchecken — ist in `.gitignore`):
+   ```bash
+   cargo run --release -p aegis-keygen -- init-keypair --out seller.secret
+   ```
+2. **Public Key in GitHub hinterlegen:** Den ausgegebenen 64-stelligen Hex-Public-Key in GitHub unter **Settings → Secrets and variables → Actions → Variables** als `AEGIS_LICENSE_PUBKEY_HEX` speichern.
+3. **Lizenzschlüssel-Batch für Lemon Squeezy / Gumroad erzeugen:**
+   ```bash
+   cargo run --release -p aegis-keygen -- issue --secret seller.secret --tier pro --count 100 --out keys-batch-1.txt
+   ```
+4. **Landingpage (`website/`) hosten:** Den Ordner `website/` direkt bei Cloudflare Pages, Netlify, Vercel oder GitHub Pages deployen, `CHECKOUT_URL` in `website/app.js` sowie das Impressum in `website/index.html` ausfüllen.
 
 ---
 

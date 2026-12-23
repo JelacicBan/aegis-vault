@@ -63,6 +63,9 @@ pub enum VaultError {
     #[error("operation not permitted in current vault mode")]
     OperationNotPermitted,
 
+    #[error("invalid or forged license key: {0}")]
+    InvalidLicense(String),
+
     #[error("OS security error: {0}")]
     Os(#[from] vault_os::OsError),
 

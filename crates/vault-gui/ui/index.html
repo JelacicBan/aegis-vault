@@ -33,17 +33,21 @@
             <rect x="29.75" y="32" width="4.5" height="10" rx="2.25" fill="url(#g-shield-1)"/>
           </svg>
         </div>
-        <h1>Willkommen bei Aegis Vault</h1>
-        <p class="subtitle">Offline Zero-Knowledge-Tresor · Argon2id &amp; XChaCha20-Poly1305</p>
+        <div class="lang-bar">
+          <button type="button" class="lang-btn active" data-lang-btn="de">DE</button>
+          <button type="button" class="lang-btn" data-lang-btn="en">EN</button>
+        </div>
+        <h1 data-i18n="welcome.title">Willkommen bei Aegis Vault</h1>
+        <p class="subtitle" data-i18n="welcome.sub">Offline Zero-Knowledge-Tresor · Argon2id &amp; XChaCha20-Poly1305</p>
       </div>
 
       <form id="form-create" class="stack-md" autocomplete="off">
         <div class="field-group">
           <div class="field-header">
-            <label for="create-pw">Master-Passwort</label>
+            <label for="create-pw" data-i18n="create.mp">Master-Passwort</label>
             <button type="button" id="btn-suggest-pw" class="link-btn">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3l1.9 5.8L20 11l-6.1 2.2L12 19l-1.9-5.8L4 11l6.1-2.2z"/></svg>
-              Passphrase vorschlagen
+              <span data-i18n="create.suggest">Passphrase vorschlagen</span>
             </button>
           </div>
           <div class="input-wrap">
@@ -59,7 +63,7 @@
         </div>
 
         <div class="field-group">
-          <label for="create-pw-confirm">Master-Passwort bestätigen</label>
+          <label for="create-pw-confirm" data-i18n="create.confirm">Master-Passwort bestätigen</label>
           <div class="input-wrap">
             <input id="create-pw-confirm" type="password" placeholder="Master-Passwort wiederholen" required />
             <button type="button" class="icon-btn-in" data-toggle-pw="create-pw-confirm" title="Anzeigen/Verbergen">
@@ -71,7 +75,7 @@
         <div id="create-error" class="alert-error hidden"></div>
 
         <button type="submit" id="btn-create-submit" class="btn-primary btn-lg btn-full">
-          <span class="btn-label">Verschlüsselten Vault erstellen</span>
+          <span class="btn-label" data-i18n="create.submit">Verschlüsselten Vault erstellen</span>
           <span class="spinner hidden"></span>
         </button>
 
@@ -122,9 +126,14 @@
         <span>Ich habe meinen Secret Key &amp; Recovery-Code sicher notiert bzw. gesichert.</span>
       </label>
 
-      <button type="button" id="btn-kit-continue" class="btn-primary btn-lg btn-full" disabled>
-        Tresor öffnen
-      </button>
+      <div class="inline-actions-wrap">
+        <button type="button" id="btn-print-kit" class="btn-secondary btn-lg" data-i18n="btn.printKit">
+          Notfall-Kit drucken / PDF
+        </button>
+        <button type="button" id="btn-kit-continue" class="btn-primary btn-lg" style="flex:1;" disabled>
+          Tresor öffnen
+        </button>
+      </div>
     </div>
   </section>
 
@@ -134,6 +143,10 @@
   <section id="view-locked" class="auth-shell hidden">
     <div class="auth-card">
       <div class="brand-hero">
+        <div class="lang-bar">
+          <button type="button" class="lang-btn active" data-lang-btn="de">DE</button>
+          <button type="button" class="lang-btn" data-lang-btn="en">EN</button>
+        </div>
         <div class="brand-emblem">
           <svg viewBox="0 0 64 64" width="44" height="44" fill="none">
             <defs>
@@ -149,7 +162,7 @@
           </svg>
         </div>
         <h1>Aegis Vault</h1>
-        <p class="subtitle">Tresor gesperrt · Offline Zero-Knowledge</p>
+        <p class="subtitle" data-i18n="locked.sub">Tresor gesperrt · Offline Zero-Knowledge</p>
       </div>
 
       <div id="lock-warning" class="alert-warn hidden"></div>
@@ -162,7 +175,7 @@
 
       <form id="form-unlock" class="stack-md" autocomplete="off">
         <div class="field-group">
-          <label for="unlock-pw">Master-Passwort</label>
+          <label for="unlock-pw" data-i18n="create.mp">Master-Passwort</label>
           <div class="input-wrap">
             <input id="unlock-pw" type="password" placeholder="Master-Passwort eingeben..." required autofocus />
             <button type="button" class="icon-btn-in" data-toggle-pw="unlock-pw" title="Anzeigen/Verbergen">
@@ -176,14 +189,19 @@
           <input id="unlock-sk" type="password" placeholder="AEGIS-XXXX-XXXX-..." />
         </div>
 
-        <button type="button" id="btn-toggle-manual-sk" class="link-btn hidden">
-          Notfall: 128-Bit Secret Key manuell eingeben
-        </button>
+        <div class="lock-links-row">
+          <button type="button" id="btn-toggle-manual-sk" class="link-btn hidden" data-i18n="locked.manualSk">
+            Notfall: 128-Bit Secret Key manuell eingeben
+          </button>
+          <button type="button" id="btn-open-recover" class="link-btn" data-i18n="locked.forgot">
+            Passwort vergessen? Recovery-Code einlösen
+          </button>
+        </div>
 
         <div id="unlock-error" class="alert-error hidden"></div>
 
         <button type="submit" id="btn-unlock-submit" class="btn-primary btn-lg btn-full">
-          <span class="btn-label">Tresor entsperren</span>
+          <span class="btn-label" data-i18n="locked.unlock">Tresor entsperren</span>
           <span class="spinner hidden"></span>
         </button>
 
@@ -270,10 +288,17 @@
       </div>
 
       <div class="nav-footer">
+        <div class="nav-lang-row">
+          <span id="nav-edition-badge" class="edition-badge">FREE</span>
+          <div class="lang-bar lang-bar-sm">
+            <button type="button" class="lang-btn active" data-lang-btn="de">DE</button>
+            <button type="button" class="lang-btn" data-lang-btn="en">EN</button>
+          </div>
+        </div>
         <button id="btn-lock-now" class="lock-pill" title="Sofort sperren &amp; RAM löschen (Strg+L)">
           <span class="lock-pill-left">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
-            <span>Sperren</span>
+            <span data-i18n="nav.lock">Sperren</span>
           </span>
           <span id="auto-lock-timer" class="lock-timer">02:00</span>
         </button>
@@ -290,7 +315,7 @@
         </div>
         <button id="btn-new-entry" class="btn-primary btn-icon-text" title="Neuer Eintrag (Strg+N)">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
-          <span>Neu</span>
+          <span data-i18n="btn.new">Neu</span>
         </button>
       </div>
 
@@ -308,9 +333,9 @@
         <div class="empty-icon">
           <svg width="42" height="42" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><circle cx="12" cy="11" r="2.2"/><path d="M12 13.2V16"/></svg>
         </div>
-        <h3>Bereit für deine Zugangsdaten</h3>
-        <p>Wähle links einen Eintrag aus oder erstelle deinen ersten Eintrag — lokal verschlüsselt mit XChaCha20-Poly1305.</p>
-        <button id="btn-empty-add" class="btn-primary">+ Ersten Eintrag anlegen</button>
+        <h3 data-i18n="empty.title">Bereit für deine Zugangsdaten</h3>
+        <p data-i18n="empty.desc">Wähle links einen Eintrag aus oder erstelle deinen ersten Eintrag — lokal verschlüsselt mit XChaCha20-Poly1305.</p>
+        <button id="btn-empty-add" class="btn-primary" data-i18n="empty.add">+ Ersten Eintrag anlegen</button>
       </div>
 
       <div id="detail-content" class="detail-content hidden">
@@ -326,8 +351,8 @@
             <button id="btn-detail-fav" class="btn-ghost-icon" title="Favorit umschalten">
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
             </button>
-            <button id="btn-detail-edit" class="btn-secondary btn-sm">Bearbeiten</button>
-            <button id="btn-detail-delete" class="btn-danger-ghost btn-sm">Löschen</button>
+            <button id="btn-detail-edit" class="btn-secondary btn-sm" data-i18n="btn.edit">Bearbeiten</button>
+            <button id="btn-detail-delete" class="btn-danger-ghost btn-sm" data-i18n="btn.delete">Löschen</button>
           </div>
         </header>
 
@@ -336,10 +361,10 @@
           <div class="glass-card">
             <div class="field-row">
               <div class="field-row-content">
-                <div class="field-row-label">BENUTZERNAME</div>
+                <div class="field-row-label" data-i18n="detail.user">BENUTZERNAME</div>
                 <div id="detail-username" class="field-row-value">—</div>
               </div>
-              <button id="btn-copy-user" class="btn-copy">Kopieren</button>
+              <button id="btn-copy-user" class="btn-copy" data-i18n="btn.copy">Kopieren</button>
             </div>
 
             <div class="divider"></div>
@@ -347,14 +372,14 @@
             <div class="field-row">
               <div class="field-row-content">
                 <div class="field-row-label-row">
-                  <span class="field-row-label">PASSWORT</span>
+                  <span class="field-row-label" data-i18n="detail.pw">PASSWORT</span>
                   <span id="detail-pw-strength" class="pill-strength">Stark</span>
                 </div>
                 <div id="detail-password" class="field-row-value mono-pw">••••••••••••••••</div>
               </div>
               <div class="row-btns">
-                <button id="btn-toggle-reveal" class="btn-ghost btn-sm">Zeigen</button>
-                <button id="btn-copy-pw" class="btn-primary btn-sm">Kopieren</button>
+                <button id="btn-toggle-reveal" class="btn-ghost btn-sm" data-i18n="btn.show">Zeigen</button>
+                <button id="btn-copy-pw" class="btn-primary btn-sm" data-i18n="btn.copy">Kopieren</button>
               </div>
             </div>
 
@@ -363,7 +388,7 @@
               <div class="divider"></div>
               <div class="field-row">
                 <div class="field-row-content">
-                  <div class="field-row-label">2FA / EINMALCODE (RFC 6238)</div>
+                  <div class="field-row-label" data-i18n="detail.totp">2FA / EINMALCODE (RFC 6238)</div>
                   <div class="totp-display">
                     <span id="detail-totp-code" class="totp-digits">000 000</span>
                     <div class="totp-ring-wrap">
@@ -375,7 +400,7 @@
                     </div>
                   </div>
                 </div>
-                <button id="btn-copy-totp" class="btn-copy">Kopieren</button>
+                <button id="btn-copy-totp" class="btn-copy" data-i18n="btn.copy">Kopieren</button>
               </div>
             </div>
 
@@ -384,10 +409,13 @@
               <div class="divider"></div>
               <div class="field-row">
                 <div class="field-row-content">
-                  <div class="field-row-label">WEBSITE</div>
+                  <div class="field-row-label" data-i18n="detail.url">WEBSITE</div>
                   <div id="detail-url" class="field-row-value accent-text"></div>
                 </div>
-                <button id="btn-copy-url" class="btn-copy">Kopieren</button>
+                <div class="row-btns">
+                  <button id="btn-open-url" class="btn-ghost btn-sm" data-i18n="btn.open">Öffnen</button>
+                  <button id="btn-copy-url" class="btn-copy" data-i18n="btn.copy">Kopieren</button>
+                </div>
               </div>
             </div>
           </div>
@@ -395,11 +423,11 @@
           <!-- Tags & Notes Card -->
           <div id="detail-extra-card" class="glass-card hidden">
             <div id="detail-tags-block" class="hidden">
-              <div class="field-row-label">TAGS</div>
+              <div class="field-row-label" data-i18n="detail.tags">TAGS</div>
               <div id="detail-tags" class="tags-wrap"></div>
             </div>
             <div id="detail-notes-block" class="hidden">
-              <div class="field-row-label" style="margin-top: 12px;">NOTIZEN</div>
+              <div class="field-row-label" style="margin-top: 12px;" data-i18n="detail.notes">NOTIZEN</div>
               <div id="detail-notes" class="notes-body"></div>
             </div>
           </div>
@@ -435,6 +463,13 @@
     </div>
     <form id="form-entry" class="drawer-body" autocomplete="off">
       <input type="hidden" id="entry-id" />
+
+      <div class="template-pills" id="entry-template-pills">
+        <button type="button" class="tpl-btn active" data-entry-tpl="login" data-i18n="tpl.login">Login</button>
+        <button type="button" class="tpl-btn" data-entry-tpl="crypto" data-i18n="tpl.crypto">Krypto-Seed</button>
+        <button type="button" class="tpl-btn" data-entry-tpl="card" data-i18n="tpl.card">Bank / Karte</button>
+        <button type="button" class="tpl-btn" data-entry-tpl="note" data-i18n="tpl.note">Sichere Notiz</button>
+      </div>
 
       <div class="field-group">
         <label for="entry-title">Titel *</label>
@@ -589,9 +624,18 @@
 
       <div id="audit-findings" class="audit-findings"></div>
 
+      <div class="hibp-box">
+        <div>
+          <strong class="small" data-i18n="audit.hibpBtn">Optionalen Online-Breach-Check starten (HIBP k-Anonymity)</strong>
+          <p class="muted small" data-i18n="audit.hibpHint">Standardmäßig AUS. Nur die ersten 5 Zeichen des SHA-1-Hashes verlassen das Gerät per TLS.</p>
+        </div>
+        <button type="button" id="btn-run-hibp" class="btn-secondary btn-sm">HIBP prüfen</button>
+      </div>
+      <div id="audit-hibp-results" class="audit-findings hidden"></div>
+
       <div class="modal-footer">
-        <span class="muted small">100 % lokal analysiert · Keine Daten verlassen dein Gerät</span>
-        <button type="button" class="btn-primary" data-close-modal>Schließen</button>
+        <span class="muted small">100 % lokal analysiert · Online-Check nur nach Klick</span>
+        <button type="button" class="btn-primary" data-close-modal data-i18n="btn.close">Schließen</button>
       </div>
     </div>
   </div>
@@ -627,6 +671,7 @@
           <div class="info-row"><span>Vault-Datei</span><code id="info-vault-path">—</code></div>
           <div class="info-row"><span>Secret-Key-Datei</span><code id="info-key-path">—</code></div>
           <div class="info-row"><span>Key-Generation</span><code id="info-key-gen">1</code></div>
+          <div class="info-row"><span>Edition</span><code id="info-edition">Standard (Free)</code></div>
           <div class="info-row"><span>Kryptografie</span><code>Argon2id + HKDF-SHA256 + XChaCha20-Poly1305</code></div>
         </div>
       </div>
@@ -658,6 +703,17 @@
       <!-- Tab: Backup & Import -->
       <div id="tab-backup" class="tab-panel stack-md hidden">
         <div class="stack-sm">
+          <div class="field-row-label">NOTFALL-KIT DRUCKEN / ALS PDF SPEICHERN</div>
+          <p class="muted small">Zeigt deinen 128-Bit Secret Key nach Master-Passwort-Bestätigung als druckbares Notfall-Blatt an.</p>
+          <div class="inline-form">
+            <input id="ek-pw" type="password" placeholder="Master-Passwort zur Bestätigung" />
+            <button type="button" id="btn-settings-print-kit" class="btn-secondary">Notfall-Kit drucken</button>
+          </div>
+        </div>
+
+        <div class="divider"></div>
+
+        <div class="stack-sm">
           <div class="field-row-label">VERSCHLÜSSELTES BACKUP EXPORTIEREN</div>
           <p class="muted small">Erstellt ein eigenständiges verschlüsseltes <code>.aegis</code>-Archiv inkl. eigenem 128-Bit Export-Key.</p>
           <div class="inline-form">
@@ -669,8 +725,19 @@
         <div class="divider"></div>
 
         <div class="stack-sm">
-          <div class="field-row-label">CSV IMPORTIEREN (BITWARDEN / KEEPASS)</div>
-          <p class="muted small">Erkennt Bitwarden- und KeePass-CSV-Dateien automatisch und übernimmt Einträge verschlüsselt in den Vault.</p>
+          <div class="field-row-label">VERSCHLÜSSELTES BACKUP IMPORTIEREN (.AEGIS + .KEY)</div>
+          <p class="muted small">Stellt Einträge aus einer zuvor exportierten <code>.aegis</code>-Backup-Datei (mit zugehöriger <code>.key</code>) direkt wieder her.</p>
+          <div class="inline-form">
+            <input id="imp-backup-pw" type="password" placeholder="Backup-Export-Passwort" />
+            <button type="button" id="btn-import-encrypted" class="btn-secondary">Backup auswählen &amp; importieren...</button>
+          </div>
+        </div>
+
+        <div class="divider"></div>
+
+        <div class="stack-sm">
+          <div class="field-row-label">CSV IMPORTIEREN (CHROME / EDGE / FIREFOX / BITWARDEN / KEEPASS)</div>
+          <p class="muted small">Erkennt Chrome, Edge, Brave, Firefox, Bitwarden und KeePass automatisch und übernimmt Einträge verschlüsselt in den Vault.</p>
           <button type="button" id="btn-import-csv" class="btn-secondary">CSV-Datei auswählen &amp; importieren...</button>
         </div>
       </div>
@@ -678,7 +745,7 @@
   </div>
 
   <!-- =========================================================
-       MODAL: USB & TOP-SECRET SUITE
+       MODAL: USB & TOP-SECRET SUITE (OPEN-CORE PRO)
        ========================================================= -->
   <div id="modal-topsecret" class="modal-overlay hidden">
     <div class="modal-card modal-card-lg">
@@ -688,6 +755,25 @@
           <p class="muted small" id="ts-mode-summary">Standard-Modus aktiv · Hardware-USB &amp; Privacy-Schutz optional</p>
         </div>
         <button type="button" class="icon-close" data-close-modal>&times;</button>
+      </div>
+
+      <!-- Offline Ed25519 Pro License Card -->
+      <div id="pro-license-card" class="pro-license-card">
+        <div class="pro-license-top">
+          <div>
+            <strong data-i18n="pro.title">Aegis Vault Pro — Top-Secret Suite</strong>
+            <p class="muted small" id="pro-license-desc" data-i18n="pro.desc">Standard-Modus bleibt dauerhaft kostenlos. Aktiviere deinen 100 % offline verifizierten Ed25519-Lizenzschlüssel für USB-Hardware-Key, Dead-Man's Switch, Portable USB, Privacy Shield &amp; Tarn-Tresor.</p>
+          </div>
+          <span id="pro-status-pill" class="pill-badge" data-i18n="pro.freeBadge">STANDARD (FREE)</span>
+        </div>
+        <div id="pro-activate-row" class="inline-form" style="margin-top:10px;">
+          <input id="pro-key-input" type="text" placeholder="AEGIS-PRO-..." autocomplete="off" />
+          <button type="button" id="btn-activate-pro" class="btn-primary btn-sm" data-i18n="pro.activate">Offline aktivieren</button>
+        </div>
+        <div id="pro-active-row" class="inline-actions hidden" style="margin-top:8px;">
+          <span class="muted small" id="pro-key-meta">Key ID: —</span>
+          <button type="button" id="btn-deactivate-pro" class="link-btn" data-i18n="pro.deactivate">Lizenz entfernen</button>
+        </div>
       </div>
 
       <div class="settings-tabs">
@@ -781,7 +867,7 @@
             <strong>Windows Privacy Shield (Anti-Screenshot &amp; Anti-Recording)</strong>
             <p class="muted small">Aktiviert die native Windows-11-API <code>SetWindowDisplayAffinity (WDA_EXCLUDEFROMCAPTURE)</code>. Für deine Augen normal sichtbar — für Snipping Tool, OBS, Discord/Teams-Screen-Share und Spyware-Screengrabber erscheint das Fenster komplett schwarz.</p>
           </div>
-          <input type="checkbox" id="toggle-privacy-shield" class="toggle-switch" checked />
+          <input type="checkbox" id="toggle-privacy-shield" class="toggle-switch" />
         </label>
         <p class="muted small">Tipp: Teste es direkt unter Windows 11 mit <code>Win + Shift + S</code> — Aegis Vault verschwindet spurlos aus dem Screenshot.</p>
       </div>
@@ -822,6 +908,29 @@
   </div>
 
   <!-- =========================================================
+       MODAL: RECOVER VAULT WITH ONE-TIME RECOVERY CODE
+       ========================================================= -->
+  <div id="modal-recover" class="modal-overlay hidden">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3 data-i18n="recover.title">Passwort mit Recovery-Code wiederherstellen</h3>
+        <button type="button" class="icon-close" data-close-modal>&times;</button>
+      </div>
+      <p class="muted small" data-i18n="recover.sub">Löst deinen einmaligen druckbaren Recovery-Code ein und setzt ein neues Master-Passwort. Der Recovery-Code wird dabei dauerhaft verbraucht.</p>
+      <form id="form-recover" class="stack-sm" autocomplete="off">
+        <input id="rec-code" type="text" placeholder="RCV-XXXX-XXXX-..." required />
+        <input id="rec-new-pw" type="password" placeholder="Neues Master-Passwort (mind. 14 Zeichen, Score 4/4)" required />
+        <input id="rec-confirm-pw" type="password" placeholder="Neues Master-Passwort bestätigen" required />
+        <input id="rec-sk-manual" type="password" placeholder="Optional: 128-Bit Secret Key (falls kein lokaler/USB-Key)" />
+        <div id="rec-error" class="alert-error hidden"></div>
+        <button type="submit" id="btn-recover-submit" class="btn-primary btn-full" data-i18n="recover.submit">
+          Tresor wiederherstellen &amp; entsperren
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- =========================================================
        MODAL: DELETE CONFIRMATION
        ========================================================= -->
   <div id="modal-delete" class="modal-overlay hidden">
@@ -835,6 +944,31 @@
       </div>
     </div>
   </div>
+
+  <!-- =========================================================
+       PRINTABLE A4 EMERGENCY RECOVERY KIT (ONLY VISIBLE IN PRINT/PDF)
+       ========================================================= -->
+  <section id="print-emergency-sheet" class="print-sheet">
+    <h1>Aegis Vault — Emergency Recovery Kit</h1>
+    <p class="print-sub">Offline Zero-Knowledge Password Manager · Store this printout safely offline (e.g. safe / binder).</p>
+    <div class="print-box">
+      <div class="print-lbl">128-BIT SECRET KEY</div>
+      <div id="print-sk" class="print-code">—</div>
+    </div>
+    <div class="print-box" id="print-rec-box">
+      <div class="print-lbl">ONE-TIME RECOVERY CODE</div>
+      <div id="print-rec" class="print-code">—</div>
+    </div>
+    <div class="print-box">
+      <div class="print-lbl">MASTER PASSWORD (WRITE BY HAND — NEVER PRINT DIGITAL MASTER PASSWORDS)</div>
+      <div class="print-handwrite"></div>
+    </div>
+    <div class="print-meta">
+      <div><strong>Vault Path:</strong> <span id="print-path">—</span></div>
+      <div><strong>Crypto / KDF:</strong> <span id="print-kdf">Argon2id + HKDF-SHA256 + XChaCha20-Poly1305</span></div>
+      <div><strong>Printed:</strong> <span id="print-date">—</span></div>
+    </div>
+  </section>
 
   <!-- =========================================================
        FLOATING CLIPBOARD & TOAST HUD
@@ -853,6 +987,7 @@
 
   <div id="toast-hud" class="toast-hud hidden"></div>
 
+  <script src="i18n.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

@@ -11,6 +11,8 @@ permissions:
 jobs:
   build-linux:
     runs-on: ubuntu-latest
+    env:
+      AEGIS_LICENSE_PUBKEY_HEX: ${{ vars.AEGIS_LICENSE_PUBKEY_HEX }}
     steps:
       - uses: actions/checkout@v4
       - name: Install Linux Desktop GUI headers (Tauri v2)
@@ -18,7 +20,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev libayatana-appindicator3-dev patchelf
       - uses: dtolnay/rust-toolchain@stable
-      - run: cargo build --release --locked --workspace
+      - run: cargo build --release --locked -p vault-cli -p vault-gui
       - run: |
           cp target/release/aegis-vault aegis-vault-linux-x86_64
           cp target/release/aegis-vault-gui aegis-vault-gui-linux-x86_64
@@ -31,17 +33,35 @@ jobs:
 
   build-windows:
     runs-on: windows-latest
+    env:
+      AEGIS_LICENSE_PUBKEY_HEX: ${{ vars.AEGIS_LICENSE_PUBKEY_HEX }}
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
-      - run: cargo build --release --locked --workspace
-      - run: |
+      - name: Build Windows CLI & Portable GUI binaries
+        run: cargo build --release --locked -p vault-cli -p vault-gui
+      - name: Build Windows NSIS Setup (.exe) & MSI Installers (Tauri v2)
+        working-directory: crates/vault-gui
+        run: npx --yes @tauri-apps/cli@2 build --bundles nsis,msi -- --locked
+      - name: Stage Windows Release Assets
+        shell: pwsh
+        run: |
           Copy-Item target\release\aegis-vault.exe aegis-vault-windows-x86_64.exe
           Copy-Item target\release\aegis-vault-gui.exe aegis-vault-gui-windows-x86_64.exe
+
+          $nsis = Get-ChildItem -Path target\release\bundle\nsis -Filter "*.exe" | Select-Object -First 1
+          if (-not $nsis) { throw "NSIS setup .exe not found" }
+          Copy-Item $nsis.FullName AegisVault-x64-setup.exe
+
+          $msi = Get-ChildItem -Path target\release\bundle\msi -Filter "*.msi" | Select-Object -First 1
+          if (-not $msi) { throw "MSI installer not found" }
+          Copy-Item $msi.FullName AegisVault-x64.msi
       - uses: actions/upload-artifact@v4
         with:
           name: windows-binaries
           path: |
+            AegisVault-x64-setup.exe
+            AegisVault-x64.msi
             aegis-vault-windows-x86_64.exe
             aegis-vault-gui-windows-x86_64.exe
 
@@ -57,6 +77,8 @@ jobs:
         working-directory: release-assets
         run: |
           sha256sum \
+            AegisVault-x64-setup.exe \
+            AegisVault-x64.msi \
             aegis-vault-gui-windows-x86_64.exe \
             aegis-vault-windows-x86_64.exe \
             aegis-vault-gui-linux-x86_64 \
@@ -68,13 +90,15 @@ jobs:
         run: |
           SUMS="$(cat release-assets/SHA256SUMS.txt)"
           cat <<EOF > release-notes.md
-          ## Quick Install — Commercial-Grade Desktop App + CLI
+          ## Quick Install — Aegis Vault ${GITHUB_REF_NAME} (Commercial Launch Edition)
 
-          ### Windows 11 — 1-Line PowerShell Installer (SHA-256 verified + Desktop & Start Menu shortcuts)
+          ### Windows 11 — Official Setup Installer (Recommended)
+          Download **\`AegisVault-x64-setup.exe\`** (German & English installer, Start Menu & Desktop shortcuts, clean uninstall) or **\`AegisVault-x64.msi\`** below and double-click to install.
+
+          ### Windows 11 — 1-Line PowerShell Installer (Portable GUI + CLI, SHA-256 verified)
           \`\`\`powershell
           irm https://raw.githubusercontent.com/JelacicBan/aegis-vault/main/install.ps1 | iex
           \`\`\`
-          Or download \`aegis-vault-gui-windows-x86_64.exe\` below and **double-click** it!
 
           ### Linux (x86_64) — 1-Line Installer (SHA-256 verified)
           \`\`\`bash
@@ -84,13 +108,15 @@ jobs:
           ---
 
           ## What's New in ${GITHUB_REF_NAME}
-          - **Standard Mode + Top-Secret USB & Privacy Suite:**
-            - **USB Hardware Unlock Key (2FA) & Backup Stick Cloning:** Turn any USB flash drive into a physical 128-bit hardware key (\`AEGIS-KEY/aegis.key\`) with mandatory read-back verification, optional secure removal of local \`vault.key\`, and 1-click Backup USB Key cloning.
-            - **Dead-Man's Switch (< 1 second):** Unplugging the active USB key or portable stick instantly locks the vault, zeroizes all keys in RAM, and clears the clipboard.
-            - **Portable Top-Secret USB ("Vault to Go", Zero-Footprint):** 1-click creation of a self-contained USB folder (\`AegisVault.exe\` + encrypted vault + \`aegis-portable.marker\`) that never touches \`%APPDATA%\` and cleans up its ephemeral WebView2 directory on exit.
-            - **Windows 11 Privacy Shield (Anti-Screenshot):** Native \`SetWindowDisplayAffinity (WDA_EXCLUDEFROMCAPTURE)\` blocks Snipping Tool, OBS, Discord/Teams screen-share, and screen-capture spyware (live toggleable).
-            - **Tarn-Tresor (Duress Vault / Plausible Deniability):** Secondary emergency password opens a convincing decoy vault with identical UI; new \`VaultFormat v2\` uses dual indistinguishable slots + 8 KiB padding with 100% backward compatibility for existing \`v1\` vaults.
-          - **Commercial Obsidian Desktop UI (Tauri v2 + native Windows 11 WebView2):** Zero npm dependencies, strict offline CSP (\`connect-src 'none'\`), zero telemetry, \`#![forbid(unsafe_code)]\` in Rust backend.
+          - **Official Windows 11 Installers (\`AegisVault-x64-setup.exe\` NSIS DE/EN + \`AegisVault-x64.msi\`):** Real 1-click setup experience alongside portable binaries.
+          - **Open-Core 100% Offline Ed25519 Licensing (Zero-Lockout Guarantee):**
+            - **Standard Mode (Free Forever):** Unlimited passwords, TOTP 2FA, CSPRNG/Diceware generator, offline audit, opt-in HIBP breach check, Chrome/Edge/Brave/Firefox/Bitwarden/KeePass CSV import, encrypted \`.aegis\` backup & restore, GUI Recovery Code restore, printable A4 Emergency Recovery Kit, entry templates, native System Tray, and DE/EN i18n.
+            - **Pro Top-Secret Suite (Offline Ed25519 Key):** USB Hardware Unlock Key (2FA) + Backup Stick Cloning, < 1s Dead-Man's Switch, Portable Zero-Footprint USB, Windows 11 Anti-Screenshot Privacy Shield, and Dual-Slot Tarn-Tresor (Duress Vault). Existing vaults always unlock even without a license.
+          - **Everyday UX Upgrades:**
+            - Auto-detect **Chrome / Edge / Brave / Firefox** CSV password import (plus Bitwarden & KeePass).
+            - **GUI Password Recovery** via one-time Recovery Code directly from the Lock Screen.
+            - **GUI Encrypted \`.aegis\` Backup Restore** & **Printable A4 Emergency Kit (PDF)**.
+            - **4 Quick Entry Templates** (Login, Crypto Seed, Bank/Card, Secure Note), safe \`https://\` URL opener, **Native System Tray** (Open / Lock Now / Quit), **Opt-In HIBP k-Anonymity Check** in the GUI Audit Dashboard, and live **DE / EN** language switching.
 
           ## SHA-256 Checksums
           \`\`\`text
@@ -99,10 +125,12 @@ jobs:
           EOF
           gh release create "${GITHUB_REF_NAME}" \
             -R "${GITHUB_REPOSITORY}" \
+            release-assets/AegisVault-x64-setup.exe \
+            release-assets/AegisVault-x64.msi \
             release-assets/aegis-vault-gui-windows-x86_64.exe \
             release-assets/aegis-vault-windows-x86_64.exe \
             release-assets/aegis-vault-gui-linux-x86_64 \
             release-assets/aegis-vault-linux-x86_64 \
             release-assets/SHA256SUMS.txt \
-            --title "Aegis Vault ${GITHUB_REF_NAME} — Standard + Top-Secret USB Suite" \
+            --title "Aegis Vault ${GITHUB_REF_NAME} — Commercial Launch Edition" \
             --notes-file release-notes.md

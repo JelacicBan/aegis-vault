@@ -1,0 +1,23 @@
+[package]
+name = "aegis-keygen"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+publish = false
+description = "Private seller CLI for issuing Ed25519 offline license keys for Aegis Vault Pro"
+
+[[bin]]
+name = "aegis-keygen"
+path = "src/main.rs"
+
+[lints]
+workspace = true
+
+[dependencies]
+clap = { version = "4.5", features = ["derive"] }
+data-encoding = "2.6"
+ed25519-dalek = { version = "3.0", default-features = false, features = ["fast", "zeroize"] }
+vault-core = { path = "../vault-core" }
+vault-os = { path = "../vault-os" }
+zeroize = { version = "1.8", features = ["derive"] }
