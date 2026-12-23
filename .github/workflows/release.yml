@@ -72,8 +72,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: aarch64-apple-darwin,x86_64-apple-darwin
+      - name: Install Apple Silicon + Intel Rust targets
+        run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
       - name: Build macOS Universal .dmg (Apple Silicon + Intel)
         working-directory: crates/vault-gui
         run: npx --yes @tauri-apps/cli@2 build --bundles dmg --target universal-apple-darwin -- --locked
