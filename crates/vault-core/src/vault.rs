@@ -818,6 +818,11 @@ impl UnlockedVault {
         &self.header
     }
 
+    /// Reference to the active 256-bit vault key (used to derive HKDF subkeys for the Document Safe).
+    pub fn vault_key(&self) -> &VaultKey {
+        &self.vault_key
+    }
+
     /// Immutable reference to the decrypted payload.
     pub fn payload(&self) -> &VaultPayload {
         &self.payload

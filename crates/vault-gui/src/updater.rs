@@ -30,7 +30,9 @@ const MAX_INSTALLER_BYTES: u64 = 128 * 1024 * 1024;
 
 #[cfg(target_os = "windows")]
 const TARGET_ASSET_NAME: &str = "AegisVault-x64-setup.exe";
-#[cfg(not(target_os = "windows"))]
+#[cfg(target_os = "macos")]
+const TARGET_ASSET_NAME: &str = "AegisVault-universal.dmg";
+#[cfg(not(any(target_os = "windows", target_os = "macos")))]
 const TARGET_ASSET_NAME: &str = "aegis-vault-gui-linux-x86_64";
 
 #[derive(Serialize)]

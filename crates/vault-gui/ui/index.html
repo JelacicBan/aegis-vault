@@ -193,6 +193,9 @@
           <button type="button" id="btn-toggle-manual-sk" class="link-btn hidden" data-i18n="locked.manualSk">
             Notfall: 128-Bit Secret Key manuell eingeben
           </button>
+          <button type="button" id="btn-open-shamir-recover" class="link-btn" data-i18n="locked.shamirBtn">
+            2-von-3 Notfall-Anteile zusammensetzen
+          </button>
           <button type="button" id="btn-open-recover" class="link-btn" data-i18n="locked.forgot">
             Passwort vergessen? Recovery-Code einlösen
           </button>
@@ -348,6 +351,10 @@
             </div>
           </div>
           <div class="detail-actions">
+            <button id="btn-autotype-entry" class="btn-autotype" data-i18n-title="btn.autotypeTitle" title="Minimiert Aegis Vault und tippt Benutzername → Tab → Passwort direkt ins letzte Fenster">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M6 8h.01M10 8h.01M14 8h.01M18 8h.01M6 12h.01M10 12h.01M14 12h.01M18 12h.01M8 16h8"/></svg>
+              <span data-i18n="btn.autotype">Auto-Type</span>
+            </button>
             <button id="btn-detail-fav" class="btn-ghost-icon" data-i18n-title="btn.favTitle" title="Favorit umschalten">
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
             </button>
@@ -432,6 +439,15 @@
             </div>
           </div>
 
+          <!-- Encrypted Document Safe (Sidecar XChaCha20-Poly1305 Attachments) -->
+          <div id="detail-attachments-card" class="glass-card">
+            <div class="history-head">
+              <span class="field-row-label" data-i18n="doc.title">VERSCHLÜSSELTES DOKUMENTEN-FACH</span>
+              <button type="button" id="btn-add-attachment" class="btn-secondary btn-sm" data-i18n="doc.addBtn">+ Datei anhängen</button>
+            </div>
+            <div id="detail-attachments-list" class="doc-list"></div>
+          </div>
+
           <!-- Password History Card -->
           <div id="detail-history-card" class="glass-card hidden">
             <div class="history-head">
@@ -508,9 +524,15 @@
       </div>
 
       <div class="field-group">
-        <label for="entry-totp" data-i18n="field.totp">2FA / TOTP Secret (Base32, optional)</label>
+        <div class="field-header">
+          <label for="entry-totp" data-i18n="field.totp">2FA / TOTP Secret (Base32, optional)</label>
+          <button type="button" id="btn-scan-totp-qr" class="link-btn">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><path d="M14 14h3v3h-3zM20 14v3h-3M14 20h7"/></svg>
+            <span data-i18n="field.totpQrBtn">QR-PNG scannen</span>
+          </button>
+        </div>
         <div class="input-wrap">
-          <input id="entry-totp" type="password" data-i18n-placeholder="field.totpPh" placeholder="z. B. JBSWY3DPEHPK3PXP" />
+          <input id="entry-totp" type="password" data-i18n-placeholder="field.totpPhV2" placeholder="Base32-Secret oder otpauth://totp/... URI einfügen" />
           <button type="button" class="icon-btn-in" data-toggle-pw="entry-totp" data-i18n-title="btn.togglePw" title="Anzeigen/Verbergen">
             <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>
           </button>
@@ -668,7 +690,7 @@
           </select>
         </div>
         <div class="info-grid">
-          <div class="info-row"><span data-i18n="set.version">Version</span><code id="info-app-version">v1.1.1</code></div>
+          <div class="info-row"><span data-i18n="set.version">Version</span><code id="info-app-version">v1.2.0</code></div>
           <div class="info-row"><span data-i18n="set.vaultFile">Vault-Datei</span><code id="info-vault-path">—</code></div>
           <div class="info-row"><span data-i18n="set.keyFile">Secret-Key-Datei</span><code id="info-key-path">—</code></div>
           <div class="info-row"><span data-i18n="set.keyGen">Key-Generation</span><code id="info-key-gen">1</code></div>
@@ -752,6 +774,17 @@
         <div class="divider"></div>
 
         <div class="stack-sm">
+          <div class="field-row-label" data-i18n="set.syncTitle">OFFLINE-VAULT ZUSAMMENFÜHREN (SYNC-MERGE)</div>
+          <p class="muted small" data-i18n="set.syncDesc">Führt eine externe .aegis-Datei (z. B. vom USB-Stick, NAS oder Syncthing-Ordner) verlustfrei zusammen. Neuere Einträge gewinnen; ältere Passwörter bleiben im Verlauf erhalten.</p>
+          <div class="inline-form">
+            <input id="merge-vault-pw" type="password" data-i18n-placeholder="set.syncPwPh" placeholder="Master-Passwort des externen Vaults" />
+            <button type="button" id="btn-merge-vault" class="btn-secondary" data-i18n="set.syncBtn">Externen Vault wählen &amp; zusammenführen...</button>
+          </div>
+        </div>
+
+        <div class="divider"></div>
+
+        <div class="stack-sm">
           <div class="field-row-label" data-i18n="set.impCsvTitle">CSV IMPORTIEREN (CHROME / EDGE / FIREFOX / BITWARDEN / KEEPASS)</div>
           <p class="muted small" data-i18n="set.impCsvDesc">Erkennt Chrome, Edge, Brave, Firefox, Bitwarden und KeePass automatisch und übernimmt Einträge verschlüsselt in den Vault.</p>
           <button type="button" id="btn-import-csv" class="btn-secondary" data-i18n="set.impCsvBtn">CSV-Datei auswählen &amp; importieren...</button>
@@ -797,6 +830,7 @@
         <button type="button" class="tab-btn" data-ts-tab="portable" data-i18n="ts.tabPortable">Portable USB</button>
         <button type="button" class="tab-btn" data-ts-tab="shield" data-i18n="ts.tabShield">Privacy Shield</button>
         <button type="button" class="tab-btn" data-ts-tab="duress" data-i18n="ts.tabDuress">Tarn-Tresor</button>
+        <button type="button" class="tab-btn" data-ts-tab="shamir" data-i18n="ts.tabShamir">Notfall-Erbe (2-von-3)</button>
       </div>
 
       <!-- Tab 1: USB Hardware Key (2FA + Backup + Dead-Man's Switch) -->
@@ -876,7 +910,7 @@
         </button>
       </div>
 
-      <!-- Tab 3: Windows Privacy Shield (Anti-Screenshot) -->
+      <!-- Tab 3: Windows Privacy Shield (Anti-Screenshot) + Panic-Erase -->
       <div id="ts-tab-shield" class="tab-panel stack-md hidden">
         <label class="switch-card switch-card-lg">
           <div>
@@ -886,6 +920,19 @@
           <input type="checkbox" id="toggle-privacy-shield" class="toggle-switch" />
         </label>
         <p class="muted small" data-i18n="ts.shieldTip">Tipp: Teste es direkt unter Windows 11 mit Win + Shift + S — Aegis Vault verschwindet spurlos aus dem Screenshot.</p>
+
+        <div class="panic-card">
+          <div>
+            <strong data-i18n="panic.title">Panic-Erase (Selbstzerstörung bei Fehlversuchen)</strong>
+            <p class="muted small" style="margin:4px 0 0;" data-i18n="panic.desc">Schreddert bei Erreichen des Limits automatisch die lokale vault.key vom PC. Deine Backups (USB-Key, Notfall-PDF, Shamir-Anteile) bleiben unberührt.</p>
+          </div>
+          <select id="select-panic-wipe">
+            <option value="0" data-i18n="panic.off">Aus (Standard)</option>
+            <option value="5" data-i18n="panic.opt5">Nach 5 Fehlversuchen</option>
+            <option value="10" data-i18n="panic.opt10">Nach 10 Fehlversuchen</option>
+            <option value="15" data-i18n="panic.opt15">Nach 15 Fehlversuchen</option>
+          </select>
+        </div>
       </div>
 
       <!-- Tab 4: Tarn-Tresor (Duress Password / Plausible Deniability) -->
@@ -920,6 +967,56 @@
           </div>
         </form>
       </div>
+
+      <!-- Tab 5: Shamir 2-of-3 Family & Estate Recovery -->
+      <div id="ts-tab-shamir" class="tab-panel stack-md hidden">
+        <div class="ts-banner">
+          <div>
+            <strong data-i18n="shamir.title">2-von-3 Familien- &amp; Notfall-Erbe (Shamir's Secret Sharing)</strong>
+            <p class="muted small" data-i18n="shamir.desc">Teilt deinen 128-Bit Secret Key mathematisch (GF(256)) in 3 Anteile. Ein einzelner Anteil verrät 0 Bit — erst 2 beliebige Anteile zusammen öffnen den Tresor (z. B. Partner + Tresor + Notar).</p>
+          </div>
+          <span class="pill-badge cyan">GF(256)</span>
+        </div>
+
+        <div class="inline-actions-wrap">
+          <button type="button" id="btn-gen-shamir" class="btn-primary" data-i18n="shamir.genBtn">3 Notfall-Anteile (2-von-3) erzeugen</button>
+          <button type="button" id="btn-print-shamir" class="btn-secondary hidden" data-i18n="shamir.printBtn">3 A4-Zertifikate drucken / PDF</button>
+        </div>
+
+        <div id="shamir-shares-out" class="shamir-shares-grid hidden"></div>
+
+        <div class="divider"></div>
+
+        <div class="stack-sm">
+          <strong class="small" data-i18n="shamir.recTitle">2 Anteile wieder zusammensetzen</strong>
+          <p class="muted small" data-i18n="shamir.recDesc">Füge 2 beliebige Anteile (AEGIS-SHR-...) ein, um den 128-Bit Secret Key offline zu rekonstruieren.</p>
+          <input id="ts-shamir-in1" type="text" data-i18n-placeholder="shamir.share1Ph" placeholder="Anteil 1: AEGIS-SHR-2OF3-1-..." autocomplete="off" />
+          <input id="ts-shamir-in2" type="text" data-i18n-placeholder="shamir.share2Ph" placeholder="Anteil 2: AEGIS-SHR-2OF3-2-..." autocomplete="off" />
+          <button type="button" id="btn-ts-combine-shamir" class="btn-secondary" data-i18n="shamir.combineBtn">Secret Key rekonstruieren</button>
+          <div id="ts-shamir-combined" class="mono-code accent-text hidden"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- =========================================================
+       MODAL: LOCKSCREEN SHAMIR 2-OF-3 RECONSTRUCTOR (ZERO-LOCKOUT)
+       ========================================================= -->
+  <div id="modal-shamir-recover" class="modal-overlay hidden">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3 data-i18n="shamir.modalTitle">2-von-3 Notfall-Anteile zusammensetzen</h3>
+        <button type="button" class="icon-close" data-close-modal>&times;</button>
+      </div>
+      <p class="muted small" data-i18n="shamir.recDesc">Füge 2 beliebige Anteile (AEGIS-SHR-...) ein, um den 128-Bit Secret Key offline zu rekonstruieren.</p>
+      <form id="form-shamir-recover" class="stack-sm" style="padding-top:12px;padding-bottom:22px;" autocomplete="off">
+        <input id="lock-shamir-1" type="text" data-i18n-placeholder="shamir.share1Ph" placeholder="Anteil 1: AEGIS-SHR-2OF3-1-..." required />
+        <input id="lock-shamir-2" type="text" data-i18n-placeholder="shamir.share2Ph" placeholder="Anteil 2: AEGIS-SHR-2OF3-2-..." required />
+        <div id="lock-shamir-error" class="alert-error hidden"></div>
+        <button type="submit" class="btn-primary btn-full" data-i18n="shamir.modalApply">
+          Rekonstruieren &amp; übernehmen
+        </button>
+      </form>
     </div>
   </div>
 
@@ -985,6 +1082,9 @@
       <div><strong data-i18n="print.dateLbl">Gedruckt am:</strong> <span id="print-date">—</span></div>
     </div>
   </section>
+
+  <!-- PRINTABLE 3-CERTIFICATE SHAMIR 2-OF-3 ESTATE SHEET -->
+  <section id="print-shamir-sheet" class="print-sheet"></section>
 
   <!-- =========================================================
        FLOATING CLIPBOARD & TOAST HUD

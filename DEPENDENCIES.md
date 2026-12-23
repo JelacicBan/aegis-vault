@@ -9,7 +9,7 @@ Jede direkte Abhängigkeit im Workspace ist bewusst gewählt, aktiv gewartet, un
 | Crate | Zweck & Sicherheitsbegründung |
 |---|---|
 | `libc` *(Unix)* | Aufrufe von `mlock`/`munlock`, `setrlimit(RLIMIT_CORE, 0)` und Linux `prctl(PR_SET_DUMPABLE, 0)`. |
-| `windows-sys` *(Windows)* | Offizielle Microsoft-Win32-Bindings ohne C-Wrapper für `VirtualLock`/`VirtualUnlock`, `SetErrorMode`/`WerSetFlags`, Owner-Only-DACL (`SetNamedSecurityInfoW`), `MoveFileExW` (`MOVEFILE_WRITE_THROUGH`) und privates Windows-Clipboard (`ExcludeClipboardContentFromMonitorProcessing`, `CanIncludeInClipboardHistory`, `CanUploadToCloudClipboard`). |
+| `windows-sys` *(Windows)* | Offizielle Microsoft-Win32-Bindings ohne C-Wrapper für `VirtualLock`/`VirtualUnlock`, `SetErrorMode`/`WerSetFlags`, Owner-Only-DACL (`SetNamedSecurityInfoW`), `MoveFileExW` (`MOVEFILE_WRITE_THROUGH`), privates Windows-Clipboard (`ExcludeClipboardContentFromMonitorProcessing`, `CanIncludeInClipboardHistory`, `CanUploadToCloudClipboard`) und natives layout-unabhängiges Offline Auto-Type (`SendInput` / `KEYEVENTF_UNICODE`). |
 | `zeroize` | Deterministisches Überschreiben sensibler Speicherbereiche mittels `write_volatile` und Compiler-Barriere vor dem Freigeben/Entsperren. |
 | `subtle` | Konstantzeit-Vergleiche (`ConstantTimeEq`) zur Prüfung, ob die Zwischenablage vor dem Auto-Clear noch unseren kopierten Wert enthält. |
 | `thiserror` | Strukturierte, fehlertypisierte Error-Enums ohne Preisgabe sensibler Daten. |
@@ -19,21 +19,23 @@ Jede direkte Abhängigkeit im Workspace ist bewusst gewählt, aktiv gewartet, un
 | Crate | Zweck & Sicherheitsbegründung |
 |---|---|
 | `argon2` | Etablierte RustCrypto-Implementierung von Argon2id (RFC 9106) für speicherharte Schlüsselableitung. |
-| `chacha20poly1305` | Etablierte RustCrypto-Implementierung von XChaCha20-Poly1305 (AEAD mit 192-Bit-Nonces). |
-| `hkdf` | Etablierte RustCrypto-Implementierung von HKDF (RFC 5869) zur Kombination von Argon2id-Ausgabe und 128-Bit Secret Key sowie Recovery-KEK-Ableitung. |
-| `sha2` | SHA-256 für HKDF-SHA256 und kurzlebige, zufallsgeschlüsselte Duplikat-Prüfung im Passwort-Audit. |
+| `chacha20poly1305` | Etablierte RustCrypto-Implementierung von XChaCha20-Poly1305 (AEAD mit 192-Bit-Nonces) für Vaults und den verschlüsselten Dokumenten-Safe (`.aegisdoc`). |
+| `hkdf` | Etablierte RustCrypto-Implementierung von HKDF (RFC 5869) zur Kombination von Argon2id-Ausgabe und 128-Bit Secret Key, Recovery-KEK-Ableitung sowie Pro-Dokument-Schlüsselableitung. |
+| `sha2` | SHA-256 für HKDF-SHA256, Shamir-Share-Integritätstags und kurzlebige, zufallsgeschlüsselte Duplikat-Prüfung im Passwort-Audit. |
 | `sha1` | **Ausschließlich** für das HIBP-k-Anonymity-Protokoll (nur 5 Hex-Zeichen Präfix verlassen nach expliziter Zustimmung das Gerät). Niemals für Verschlüsselung oder Integrität. |
 | `getrandom` | Direkter Zugriff auf den CSPRNG des Betriebssystems (`BCryptGenRandom` / `getrandom(2)` / `getentropy`). |
 | `secrecy` | `SecretBox<T>` verhindert `Debug`, `Display` und `Clone` auf geheimen Strings/Puffern und zeroized beim Drop. |
-| `zeroize` | `Zeroizing`, `Zeroize`, `ZeroizeOnDrop` für Schlüssel, Einträge, Verlauf und Zwischenpuffer. |
+| `zeroize` | `Zeroizing`, `Zeroize`, `ZeroizeOnDrop` für Schlüssel, Einträge, Verlauf, Shamir-Koeffizienten und Dokumenten-Puffer. |
 | `subtle` | Konstantzeit-Vergleiche für Passwörter, Schlüssel und HIBP-Suffixe. |
 | `serde` | Typsichere Datenmodell-Serialisierung (ohne dynamische Typen). |
 | `postcard` | Kompaktes, deterministisches binäres Serialisierungsformat ohne Self-Describing-Angriffsfläche, robust unter Fuzzing. |
-| `data-encoding` | Strenge RFC-4648-Base32- und Hex-Kodierung/Dekodierung für Secret Key, Recovery-Code, TOTP-Secrets und IDs. |
+| `data-encoding` | Strenge RFC-4648-Base32- und Hex-Kodierung/Dekodierung für Secret Key, Recovery-Code, Shamir-Anteile, TOTP-Secrets und IDs. |
 | `totp-rs` | Standardkonforme RFC-6238-TOTP-Implementierung (ohne überflüssige Default-Features). |
+| `png` | Reiner Rust-PNG-Decoder (bereits durch Tauri im Dependency-Graph) mit harten Auflösungs- und Größenlimits für den Offline-2FA-QR-Import. |
+| `rqrr` *(ohne Default-Features)* | Minimaler Pure-Rust-QR-Code-Decoder ohne `image`-Crate-Abhängigkeit für 100 % offline `otpauth://`-QR-Scanning. |
 | `zxcvbn` | Realistische Passwort-Entropie- und Musterbewertung für Master-Passwort-Zwang (Score 4/4, >= 14 Zeichen) und Audit. |
 | `csv` | RFC-4180-CSV-Parser für den Auto-Import aus Chrome, Edge, Brave, Firefox, Bitwarden und KeePass. |
-| `ed25519-dalek` | Etablierte Pure-Rust-Ed25519-Signaturprüfung (RFC 8032) für 100 % offline verifizierte Open-Core Pro-Lizenzschlüssel (ohne Lizenzserver oder Netzwerkzugriff). |
+| `ed25519-dalek` | Etablierte Pure-Rust-Ed25519-Signaturprüfung (RFC 8032) für 100 % offline verifizierte Open-Core Pro-, Family- und Team-Lizenzschlüssel (ohne Lizenzserver oder Netzwerkzugriff). |
 | `thiserror` | Strukturierte Fehlerbehandlung ohne Secret-Leaks. |
 
 ## `vault-cli` (`#![forbid(unsafe_code)]`)

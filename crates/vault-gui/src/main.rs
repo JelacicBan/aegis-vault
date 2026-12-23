@@ -23,20 +23,24 @@ use tauri::{Emitter, Manager, State, WebviewWindowBuilder};
 use vault_core::audit::DEFAULT_MAX_PASSWORD_AGE_DAYS;
 use vault_core::model::current_unix_timestamp;
 use vault_core::{
-    active_license_pubkey, audit_vault, create_portable_usb as core_create_portable_usb,
-    detect_portable_mode, fill_random, generate_diceware_passphrase, generate_password,
-    generate_totp_code, import_csv, is_usb_key_still_present, load_license_file,
-    load_secret_key_file, load_usb_binding, load_vault_file, remove_license_file,
-    remove_usb_binding, save_license_file, save_secret_key_file, save_usb_binding,
-    save_vault_atomic, scan_for_matching_usb_key, validate_master_password, validate_totp_secret,
-    vault_id_to_hex, write_usb_key, BruteForceGuard, CsvImportFormat, DetectedUsbKey,
-    GeneratorOptions, KdfParams, LicenseInfo, MasterPassword, RecoveryCode, SecretKey,
-    UnlockedVault, UsbBindingConfig, UsbKeyRole, VaultEntry, VaultError, DEFAULT_AUTO_LOCK_SECS,
+    active_license_pubkey, audit_vault, combine_secret_key_shares,
+    create_portable_usb as core_create_portable_usb, decode_totp_qr_png,
+    delete_encrypted_attachment, detect_portable_mode, fill_random, generate_diceware_passphrase,
+    generate_password, generate_totp_code, import_csv, is_usb_key_still_present,
+    list_attachments_for_entry, load_license_file, load_panic_wipe_attempts, load_secret_key_file,
+    load_usb_binding, load_vault_file, merge_vault_payloads, parse_otpauth_uri,
+    read_encrypted_attachment, reencrypt_all_attachments, remove_license_file, remove_usb_binding,
+    save_encrypted_attachment, save_license_file, save_panic_wipe_attempts, save_secret_key_file,
+    save_usb_binding, save_vault_atomic, scan_for_matching_usb_key, split_secret_key,
+    validate_master_password, validate_totp_secret, vault_id_to_hex, write_usb_key, AttachmentMeta,
+    BruteForceGuard, CsvImportFormat, DetectedUsbKey, GeneratorOptions, KdfParams, LicenseInfo,
+    MasterPassword, MergeSummary, RecoveryCode, SecretKey, UnlockedVault, UsbBindingConfig,
+    UsbKeyRole, VaultEntry, VaultError, VaultKey, DEFAULT_AUTO_LOCK_SECS, MAX_ATTACHMENT_BYTES,
     MIN_PASSWORD_LENGTH, PORTABLE_DIR_NAME, USB_KEY_DIR_NAME, USB_KEY_FILE_NAME,
 };
 use vault_os::{
-    disable_core_dumps, install_secure_panic_hook, list_removable_drives, secure_delete_file,
-    ClipboardGuard, DEFAULT_CLIPBOARD_CLEAR_SECS,
+    auto_type_credentials, disable_core_dumps, install_secure_panic_hook, list_removable_drives,
+    secure_delete_file, ClipboardGuard, DEFAULT_CLIPBOARD_CLEAR_SECS,
 };
 use zeroize::Zeroizing;
 
@@ -247,7 +251,23 @@ struct StatusDto {
     pro_active: bool,
     license_id: Option<String>,
     license_tier: Option<String>,
+    panic_wipe_attempts: u32,
     app_version: String,
+}
+
+#[derive(Serialize)]
+struct ShamirShareDto {
+    index: u8,
+    threshold: u8,
+    total: u8,
+    formatted: String,
+}
+
+#[derive(Serialize)]
+struct ParsedTotpDto {
+    issuer: Option<String>,
+    account: Option<String>,
+    secret: String,
 }
 
 #[derive(Serialize)]
@@ -467,6 +487,7 @@ fn build_status(st: &SharedState) -> StatusDto {
         pro_active: st.is_pro(),
         license_id: st.license.as_ref().map(|l| l.key_id_hex.clone()),
         license_tier: st.license.as_ref().map(|l| l.tier.as_str().to_owned()),
+        panic_wipe_attempts: load_panic_wipe_attempts(&st.vault_path),
         app_version: env!("CARGO_PKG_VERSION").to_owned(),
     }
 }
@@ -661,10 +682,17 @@ async fn unlock_vault(
                 }
                 Err(VaultError::AuthenticationFailed) => {
                     let delay = bf.record_failure().unwrap_or(0);
+                    let attempts = bf.failed_attempts();
+                    let panic_limit = load_panic_wipe_attempts(&vault_path);
+                    if panic_limit > 0 && attempts >= panic_limit && key_path.exists() {
+                        let _ = secure_delete_file(&key_path);
+                        return Err(format!(
+                            "PANIC-ERASE ausgelöst nach {attempts} Fehlversuchen: Lokaler Secret Key (vault.key) wurde sicher geschreddert. Nur Ihr USB-Hardware-Key, Notfall-PDF oder 2-von-3-Shamir-Anteile können den Vault wieder öffnen."
+                        ));
+                    }
                     if delay > 0 {
                         Err(format!(
-                            "Falsches Master-Passwort oder falscher Secret Key (Versuch {}). Nächster Versuch in {delay}s.",
-                            bf.failed_attempts()
+                            "Falsches Master-Passwort oder falscher Secret Key (Versuch {attempts}). Nächster Versuch in {delay}s."
                         ))
                     } else {
                         Err("Falsches Master-Passwort oder falscher Secret Key.".to_owned())
@@ -847,13 +875,21 @@ fn save_entry(input: SaveEntryInput, state: State<'_, AppHandleState>) -> Result
         return Err("Titel darf nicht leer sein.".to_owned());
     }
 
-    let totp_opt = input
+    let totp_opt = match input
         .totp_secret
         .map(|s| s.trim().to_owned())
-        .filter(|s| !s.is_empty());
-    if let Some(ref sec) = totp_opt {
-        validate_totp_secret(sec).map_err(|e| e.to_string())?;
-    }
+        .filter(|s| !s.is_empty())
+    {
+        Some(raw) if raw.to_ascii_lowercase().starts_with("otpauth://") => {
+            let parsed = parse_otpauth_uri(&raw).map_err(|e| e.to_string())?;
+            Some(parsed.secret)
+        }
+        Some(raw) => {
+            validate_totp_secret(&raw).map_err(|e| e.to_string())?;
+            Some(raw)
+        }
+        None => None,
+    };
 
     let password_val = if input.password.is_empty() {
         generate_password(GeneratorOptions::default())
@@ -952,7 +988,8 @@ fn delete_entry(id: String, state: State<'_, AppHandleState>) -> Result<(), Stri
         .lock()
         .map_err(|_| "Interner Sperrfehler".to_owned())?;
     st.last_activity = Instant::now();
-    {
+    let vault_path_for_docs = st.vault_path.clone();
+    let doc_ids_to_shred = {
         let Some(ref mut v) = st.vault else {
             return Err("Vault ist gesperrt.".to_owned());
         };
@@ -962,8 +999,16 @@ fn delete_entry(id: String, state: State<'_, AppHandleState>) -> Result<(), Stri
             .iter()
             .position(|e| e.id_hex() == id)
             .ok_or_else(|| "Eintrag nicht gefunden.".to_owned())?;
-        let _ = v.payload_mut().entries.remove(pos);
+        let removed = v.payload_mut().entries.remove(pos);
         v.payload_mut().updated_at = current_unix_timestamp();
+        list_attachments_for_entry(&vault_path_for_docs, v.vault_key(), removed.id)
+            .unwrap_or_default()
+            .into_iter()
+            .map(|m| m.doc_id)
+            .collect::<Vec<_>>()
+    };
+    for doc_id in doc_ids_to_shred {
+        let _ = delete_encrypted_attachment(&st.vault_path, &doc_id);
     }
     st.persist()
 }
@@ -1166,11 +1211,16 @@ async fn rotate_vault_key(
             let vault_file = load_vault_file(&vault_path).map_err(|e| e.to_string())?;
             let mut unlocked =
                 UnlockedVault::open(&vault_file, &mp, &secret_key).map_err(|e| e.to_string())?;
+            let mut old_vk_raw = *unlocked.vault_key().as_bytes();
+            let old_vk = VaultKey::from_bytes(&mut old_vk_raw);
             let (rotated, maybe_rec) = unlocked
                 .rotate_vault_key(&mp, &secret_key, new_recovery)
                 .map_err(|e| e.to_string())?;
             let gen = rotated.header.key_generation;
             save_vault_atomic(&vault_path, &rotated).map_err(|e| e.to_string())?;
+            // Seamlessly re-encrypt all Document Safe attachments under the rotated VaultKey.
+            let _ = reencrypt_all_attachments(&vault_path, &old_vk, unlocked.vault_key())
+                .map_err(|e| e.to_string())?;
             Ok((unlocked, gen, maybe_rec.map(|r| r.to_formatted())))
         })
         .await
@@ -1910,6 +1960,274 @@ async fn install_verified_update(
     Ok(result)
 }
 
+// ============================================================================
+// v1.2.0 Auto-Type, Offline 2FA QR, Document Safe, Shamir 2-of-3, Panic-Erase & Sync
+// ============================================================================
+
+fn parse_entry_id_hex(id_hex: &str) -> Result<[u8; 16], String> {
+    let raw = data_encoding::HEXLOWER
+        .decode(id_hex.trim().to_ascii_lowercase().as_bytes())
+        .map_err(|_| "Ungültige Eintrags-ID.".to_owned())?;
+    let arr: [u8; 16] = raw
+        .try_into()
+        .map_err(|_| "Eintrags-ID muss exakt 16 Bytes lang sein.".to_owned())?;
+    Ok(arr)
+}
+
+#[tauri::command]
+async fn auto_type_entry(
+    id: String,
+    press_enter: bool,
+    window: tauri::WebviewWindow,
+    state: State<'_, AppHandleState>,
+) -> Result<(), String> {
+    let (username, password) = {
+        let mut st = state
+            .lock()
+            .map_err(|_| "Interner Sperrfehler".to_owned())?;
+        st.last_activity = Instant::now();
+        let Some(ref v) = st.vault else {
+            return Err("Vault ist gesperrt.".to_owned());
+        };
+        let entry = v
+            .payload()
+            .entries
+            .iter()
+            .find(|e| e.id_hex() == id)
+            .ok_or_else(|| "Eintrag nicht gefunden.".to_owned())?;
+        (
+            Zeroizing::new(entry.username.clone()),
+            Zeroizing::new(entry.password.clone()),
+        )
+    };
+
+    // Yield focus back to the previous window (browser/app) before typing!
+    let _ = window.minimize();
+
+    tauri::async_runtime::spawn_blocking(move || -> Result<(), String> {
+        std::thread::sleep(Duration::from_millis(350));
+        auto_type_credentials(&username, &password, press_enter).map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|_| "Hintergrundaufgabe abgebrochen".to_owned())?
+}
+
+#[tauri::command]
+#[allow(clippy::needless_pass_by_value)]
+fn import_totp_qr(input: String, is_file_path: bool) -> Result<ParsedTotpDto, String> {
+    const MAX_QR_FILE_BYTES: u64 = 4 * 1024 * 1024;
+    let parsed = if is_file_path {
+        let path = PathBuf::from(input.trim());
+        let meta = std::fs::metadata(&path).map_err(|e| e.to_string())?;
+        if meta.len() > MAX_QR_FILE_BYTES {
+            return Err("QR-PNG überschreitet das 4-MiB-Limit.".to_owned());
+        }
+        let bytes = std::fs::read(&path).map_err(|e| e.to_string())?;
+        decode_totp_qr_png(&bytes).map_err(|e| e.to_string())?
+    } else {
+        parse_otpauth_uri(&input).map_err(|e| e.to_string())?
+    };
+
+    Ok(ParsedTotpDto {
+        issuer: parsed.issuer,
+        account: parsed.account,
+        secret: parsed.secret,
+    })
+}
+
+#[tauri::command]
+#[allow(clippy::needless_pass_by_value)]
+fn list_entry_attachments(
+    entry_id: String,
+    state: State<'_, AppHandleState>,
+) -> Result<Vec<AttachmentMeta>, String> {
+    let entry_bytes = parse_entry_id_hex(&entry_id)?;
+    let st = state
+        .lock()
+        .map_err(|_| "Interner Sperrfehler".to_owned())?;
+    let Some(ref v) = st.vault else {
+        return Err("Vault ist gesperrt.".to_owned());
+    };
+    list_attachments_for_entry(&st.vault_path, v.vault_key(), entry_bytes)
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+#[allow(clippy::needless_pass_by_value)]
+fn add_entry_attachment(
+    entry_id: String,
+    file_path: String,
+    state: State<'_, AppHandleState>,
+) -> Result<AttachmentMeta, String> {
+    let entry_bytes = parse_entry_id_hex(&entry_id)?;
+    let path = PathBuf::from(file_path.trim());
+    let meta = std::fs::metadata(&path).map_err(|e| e.to_string())?;
+    if meta.len() > u64::try_from(MAX_ATTACHMENT_BYTES).unwrap_or(u64::MAX) {
+        return Err(format!(
+            "Datei überschreitet das maximale Limit von {} MiB.",
+            MAX_ATTACHMENT_BYTES / (1024 * 1024)
+        ));
+    }
+    let filename = path
+        .file_name()
+        .and_then(|s| s.to_str())
+        .unwrap_or("document.bin")
+        .to_owned();
+    let content = Zeroizing::new(std::fs::read(&path).map_err(|e| e.to_string())?);
+
+    let mut st = state
+        .lock()
+        .map_err(|_| "Interner Sperrfehler".to_owned())?;
+    st.require_pro("Dokumenten-Tresor (Dateianhänge)")?;
+    st.last_activity = Instant::now();
+    let Some(ref v) = st.vault else {
+        return Err("Vault ist gesperrt.".to_owned());
+    };
+    save_encrypted_attachment(&st.vault_path, v.vault_key(), entry_bytes, &filename, &content)
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+#[allow(clippy::needless_pass_by_value)]
+fn export_entry_attachment(
+    doc_id: String,
+    output_path: String,
+    state: State<'_, AppHandleState>,
+) -> Result<String, String> {
+    // Zero-Lockout Guarantee: exporting your own encrypted files is ALWAYS allowed!
+    let mut st = state
+        .lock()
+        .map_err(|_| "Interner Sperrfehler".to_owned())?;
+    st.last_activity = Instant::now();
+    let Some(ref v) = st.vault else {
+        return Err("Vault ist gesperrt.".to_owned());
+    };
+    let (filename, content) =
+        read_encrypted_attachment(&st.vault_path, v.vault_key(), &doc_id)
+            .map_err(|e| e.to_string())?;
+    let out_path = PathBuf::from(output_path.trim());
+    std::fs::write(&out_path, content.as_slice()).map_err(|e| e.to_string())?;
+    Ok(filename)
+}
+
+#[tauri::command]
+#[allow(clippy::needless_pass_by_value)]
+fn delete_entry_attachment(
+    doc_id: String,
+    state: State<'_, AppHandleState>,
+) -> Result<(), String> {
+    // Zero-Lockout Guarantee: deleting attachments is ALWAYS allowed!
+    let mut st = state
+        .lock()
+        .map_err(|_| "Interner Sperrfehler".to_owned())?;
+    st.last_activity = Instant::now();
+    if st.vault.is_none() {
+        return Err("Vault ist gesperrt.".to_owned());
+    }
+    delete_encrypted_attachment(&st.vault_path, &doc_id).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+#[allow(clippy::needless_pass_by_value)]
+fn generate_shamir_shares(
+    threshold: u8,
+    total: u8,
+    state: State<'_, AppHandleState>,
+) -> Result<Vec<ShamirShareDto>, String> {
+    let mut st = state
+        .lock()
+        .map_err(|_| "Interner Sperrfehler".to_owned())?;
+    st.require_pro("Notfall-Erbe (Shamir 2-von-3)")?;
+    st.last_activity = Instant::now();
+    if st.vault.is_none() {
+        return Err("Vault muss entsperrt sein.".to_owned());
+    }
+    let sk = st.clone_secret_key_for_op()?;
+    let shares = split_secret_key(&sk, threshold, total).map_err(|e| e.to_string())?;
+    Ok(shares
+        .into_iter()
+        .map(|s| ShamirShareDto {
+            index: s.index,
+            threshold: s.threshold,
+            total: s.total,
+            formatted: s.formatted,
+        })
+        .collect())
+}
+
+#[tauri::command]
+#[allow(clippy::needless_pass_by_value)]
+fn combine_shamir_shares(shares: Vec<String>) -> Result<String, String> {
+    // Zero-Lockout Guarantee: reconstructing your Secret Key works even on Lockscreen without Pro!
+    let cleaned: Vec<String> = shares
+        .into_iter()
+        .map(|s| s.trim().to_owned())
+        .filter(|s| !s.is_empty())
+        .collect();
+    let recovered = combine_secret_key_shares(&cleaned).map_err(|e| e.to_string())?;
+    Ok(recovered.to_formatted().as_str().to_owned())
+}
+
+#[tauri::command]
+#[allow(clippy::needless_pass_by_value)]
+fn set_panic_wipe_attempts(
+    attempts: u32,
+    state: State<'_, AppHandleState>,
+) -> Result<StatusDto, String> {
+    let mut st = state
+        .lock()
+        .map_err(|_| "Interner Sperrfehler".to_owned())?;
+    if attempts > 0 {
+        st.require_pro("Panic-Erase (Selbstzerstörung)")?;
+    }
+    st.last_activity = Instant::now();
+    save_panic_wipe_attempts(&st.vault_path, attempts).map_err(|e| e.to_string())?;
+    Ok(build_status(&st))
+}
+
+#[tauri::command]
+async fn merge_external_vault(
+    backup_path: String,
+    key_path: String,
+    password: String,
+    state: State<'_, AppHandleState>,
+) -> Result<MergeSummary, String> {
+    {
+        let st = state
+            .lock()
+            .map_err(|_| "Interner Sperrfehler".to_owned())?;
+        if st.vault.is_none() {
+            return Err("Vault muss entsperrt sein.".to_owned());
+        }
+    }
+
+    let mp = MasterPassword::new(password);
+    let bp = PathBuf::from(&backup_path);
+    let kp = PathBuf::from(&key_path);
+
+    let incoming_payload = tauri::async_runtime::spawn_blocking(move || -> Result<_, String> {
+        let vf = load_vault_file(&bp).map_err(|e| e.to_string())?;
+        let sk = load_secret_key_file(&kp).map_err(|e| e.to_string())?;
+        let opened = UnlockedVault::open(&vf, &mp, &sk).map_err(|e| e.to_string())?;
+        Ok(opened.payload().clone())
+    })
+    .await
+    .map_err(|_| "Hintergrundaufgabe abgebrochen".to_owned())??;
+
+    let mut st = state
+        .lock()
+        .map_err(|_| "Interner Sperrfehler".to_owned())?;
+    st.last_activity = Instant::now();
+    let summary = {
+        let Some(ref mut v) = st.vault else {
+            return Err("Vault ist gesperrt.".to_owned());
+        };
+        merge_vault_payloads(v.payload_mut(), &incoming_payload).map_err(|e| e.to_string())?
+    };
+    st.persist()?;
+    Ok(summary)
+}
+
 fn build_realistic_decoy_entries() -> Result<Vec<VaultEntry>, String> {
     let specs = [
         (
@@ -2212,6 +2530,16 @@ fn main() {
             run_breach_check,
             check_for_updates,
             install_verified_update,
+            auto_type_entry,
+            import_totp_qr,
+            list_entry_attachments,
+            add_entry_attachment,
+            export_entry_attachment,
+            delete_entry_attachment,
+            generate_shamir_shares,
+            combine_shamir_shares,
+            set_panic_wipe_attempts,
+            merge_external_vault,
         ])
         .build(tauri::generate_context!());
 

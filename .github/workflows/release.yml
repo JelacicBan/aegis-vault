@@ -65,8 +65,34 @@ jobs:
             aegis-vault-windows-x86_64.exe
             aegis-vault-gui-windows-x86_64.exe
 
+  build-macos:
+    runs-on: macos-latest
+    env:
+      AEGIS_LICENSE_PUBKEY_HEX: ${{ vars.AEGIS_LICENSE_PUBKEY_HEX }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
+      - name: Build macOS Universal .dmg (Apple Silicon + Intel)
+        working-directory: crates/vault-gui
+        run: npx --yes @tauri-apps/cli@2 build --bundles dmg --target universal-apple-darwin -- --locked
+      - name: Stage macOS Release Asset
+        run: |
+          DMG_PATH="$(find target/universal-apple-darwin/release/bundle/dmg -maxdepth 1 -name '*.dmg' | head -n 1)"
+          if [ -z "${DMG_PATH}" ]; then
+            echo "macOS .dmg not found" >&2
+            exit 1
+          fi
+          cp "${DMG_PATH}" AegisVault-universal.dmg
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos-binaries
+          path: |
+            AegisVault-universal.dmg
+
   publish:
-    needs: [build-linux, build-windows]
+    needs: [build-linux, build-windows, build-macos]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
@@ -79,6 +105,7 @@ jobs:
           sha256sum \
             AegisVault-x64-setup.exe \
             AegisVault-x64.msi \
+            AegisVault-universal.dmg \
             aegis-vault-gui-windows-x86_64.exe \
             aegis-vault-windows-x86_64.exe \
             aegis-vault-gui-linux-x86_64 \
@@ -90,10 +117,13 @@ jobs:
         run: |
           SUMS="$(cat release-assets/SHA256SUMS.txt)"
           cat <<EOF > release-notes.md
-          ## Quick Install — Aegis Vault ${GITHUB_REF_NAME} (Commercial Launch Edition)
+          ## Quick Install — Aegis Vault ${GITHUB_REF_NAME} (Top-Secret 2.0 & Family Edition)
 
           ### Windows 11 — Official Setup Installer (Recommended)
-          Download **\`AegisVault-x64-setup.exe\`** (German & English installer, Start Menu & Desktop shortcuts, clean uninstall) or **\`AegisVault-x64.msi\`** below and double-click to install.
+          Download **\`AegisVault-x64-setup.exe\`** (German & English installer, Start Menu & Desktop shortcuts, clean uninstall & SHA-256 in-app updater) or **\`AegisVault-x64.msi\`** below.
+
+          ### macOS (Apple Silicon & Intel) — Universal Disk Image
+          Download **\`AegisVault-universal.dmg\`** below and drag **Aegis Vault** to Applications.
 
           ### Windows 11 — 1-Line PowerShell Installer (Portable GUI + CLI, SHA-256 verified)
           \`\`\`powershell
@@ -108,15 +138,13 @@ jobs:
           ---
 
           ## What's New in ${GITHUB_REF_NAME}
-          - **Official Windows 11 Installers (\`AegisVault-x64-setup.exe\` NSIS DE/EN + \`AegisVault-x64.msi\`):** Real 1-click setup experience alongside portable binaries.
-          - **Open-Core 100% Offline Ed25519 Licensing (Zero-Lockout Guarantee):**
-            - **Standard Mode (Free Forever):** Unlimited passwords, TOTP 2FA, CSPRNG/Diceware generator, offline audit, opt-in HIBP breach check, Chrome/Edge/Brave/Firefox/Bitwarden/KeePass CSV import, encrypted \`.aegis\` backup & restore, GUI Recovery Code restore, printable A4 Emergency Recovery Kit, entry templates, native System Tray, and DE/EN i18n.
-            - **Pro Top-Secret Suite (Offline Ed25519 Key):** USB Hardware Unlock Key (2FA) + Backup Stick Cloning, < 1s Dead-Man's Switch, Portable Zero-Footprint USB, Windows 11 Anti-Screenshot Privacy Shield, and Dual-Slot Tarn-Tresor (Duress Vault). Existing vaults always unlock even without a license.
-          - **Everyday UX Upgrades:**
-            - Auto-detect **Chrome / Edge / Brave / Firefox** CSV password import (plus Bitwarden & KeePass).
-            - **GUI Password Recovery** via one-time Recovery Code directly from the Lock Screen.
-            - **GUI Encrypted \`.aegis\` Backup Restore** & **Printable A4 Emergency Kit (PDF)**.
-            - **4 Quick Entry Templates** (Login, Crypto Seed, Bank/Card, Secure Note), safe \`https://\` URL opener, **Native System Tray** (Open / Lock Now / Quit), **Opt-In HIBP k-Anonymity Check** in the GUI Audit Dashboard, and live **DE / EN** language switching.
+          - **Global Offline Auto-Type (Windows 11):** Minimizes Aegis Vault and types \`username → Tab → password\` directly into the previous window via native Win32 \`SendInput\` (\`KEYEVENTF_UNICODE\`, layout-independent QWERTZ/QWERTY, zero clipboard trace!).
+          - **Offline 2FA QR-Code & \`otpauth://\` Scanner:** Pure-Rust PNG QR decoder (\`png\` + \`rqrr\`) plus direct \`otpauth://totp/...\` paste support.
+          - **2-of-3 Family & Estate Recovery (Shamir's Secret Sharing GF(256)):** Mathematically split your 128-bit Secret Key into 3 printable A4 certificates (e.g., Partner, Home Safe, Attorney) with 32-bit SHA-256 integrity tags + Lockscreen 2-of-3 Reconstructor.
+          - **Encrypted Document Safe (Attachments):** Attach passport PDFs, crypto recovery images, or contracts (up to 15 MiB) per entry as sidecar \`.aegisdoc\` files encrypted with per-document HKDF-SHA256 keys + XChaCha20-Poly1305 (zero plaintext filenames on disk, auto-re-encrypted on Vault Key rotation).
+          - **Panic-Erase (Opt-In Self-Destruct):** Automatically shreds local \`vault.key\` after a configurable number of failed unlock attempts (5 / 10 / 15) while leaving USB/PDF/Shamir backups intact.
+          - **Zero-Knowledge Offline Vault Merge Sync:** Losslessly merge external \`.aegis\` vaults (USB / NAS / Syncthing) per entry ID & timestamp while preserving superseded passwords in history.
+          - **macOS Universal \`.dmg\`** (Apple Silicon + Intel) & **Family & Estate License Tier** (\`AEGIS-FAM-...\`).
 
           ## SHA-256 Checksums
           \`\`\`text
@@ -127,10 +155,11 @@ jobs:
             -R "${GITHUB_REPOSITORY}" \
             release-assets/AegisVault-x64-setup.exe \
             release-assets/AegisVault-x64.msi \
+            release-assets/AegisVault-universal.dmg \
             release-assets/aegis-vault-gui-windows-x86_64.exe \
             release-assets/aegis-vault-windows-x86_64.exe \
             release-assets/aegis-vault-gui-linux-x86_64 \
             release-assets/aegis-vault-linux-x86_64 \
             release-assets/SHA256SUMS.txt \
-            --title "Aegis Vault ${GITHUB_REF_NAME} — Commercial Launch Edition" \
+            --title "Aegis Vault ${GITHUB_REF_NAME} — Top-Secret 2.0 & Family Edition" \
             --notes-file release-notes.md

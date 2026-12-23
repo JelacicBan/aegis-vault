@@ -40,6 +40,7 @@ const DEV_FALLBACK_PUBKEY_HEX: &str =
 pub enum LicenseTier {
     ProLifetime,
     Team,
+    Family,
 }
 
 impl LicenseTier {
@@ -48,6 +49,7 @@ impl LicenseTier {
         match self {
             Self::ProLifetime => 1,
             Self::Team => 2,
+            Self::Family => 3,
         }
     }
 
@@ -56,6 +58,7 @@ impl LicenseTier {
         match self {
             Self::ProLifetime => "Pro Lifetime",
             Self::Team => "Team",
+            Self::Family => "Family & Estate",
         }
     }
 
@@ -64,6 +67,7 @@ impl LicenseTier {
         match self {
             Self::ProLifetime => "AEGIS-PRO-",
             Self::Team => "AEGIS-TEAM-",
+            Self::Family => "AEGIS-FAM-",
         }
     }
 
@@ -71,6 +75,7 @@ impl LicenseTier {
         match code {
             1 => Ok(Self::ProLifetime),
             2 => Ok(Self::Team),
+            3 => Ok(Self::Family),
             _ => Err(VaultError::InvalidLicense(format!(
                 "unsupported license tier {code}"
             ))),
@@ -168,11 +173,13 @@ pub fn verify_license_key(raw_input: &str, pubkey_bytes: &[u8; 32]) -> Result<Li
 
     let (expected_tier, body) = if let Some(rest) = trimmed.strip_prefix("AEGIS-PRO-") {
         (LicenseTier::ProLifetime, rest)
+    } else if let Some(rest) = trimmed.strip_prefix("AEGIS-FAM-") {
+        (LicenseTier::Family, rest)
     } else if let Some(rest) = trimmed.strip_prefix("AEGIS-TEAM-") {
         (LicenseTier::Team, rest)
     } else {
         return Err(VaultError::InvalidLicense(
-            "license key must start with AEGIS-PRO- or AEGIS-TEAM-".to_owned(),
+            "license key must start with AEGIS-PRO-, AEGIS-FAM-, or AEGIS-TEAM-".to_owned(),
         ));
     };
 

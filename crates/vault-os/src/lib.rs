@@ -5,6 +5,7 @@
 
 #![deny(warnings)]
 
+pub mod autotype;
 pub mod clipboard;
 pub mod error;
 pub mod fs;
@@ -12,6 +13,7 @@ pub mod hardening;
 pub mod memory;
 pub mod usb;
 
+pub use autotype::auto_type_credentials;
 pub use clipboard::{clear_clipboard, ClipboardGuard, DEFAULT_CLIPBOARD_CLEAR_SECS};
 pub use error::OsError;
 pub use fs::{

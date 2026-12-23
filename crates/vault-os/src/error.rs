@@ -15,6 +15,9 @@ pub enum OsError {
     #[error("clipboard operation failed: {0}")]
     ClipboardFailed(String),
 
+    #[error("auto-type failed: {0}")]
+    AutoTypeFailed(String),
+
     #[error("I/O error: {0}")]
     Io(#[from] std::io::Error),
 }

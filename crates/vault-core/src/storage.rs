@@ -244,3 +244,44 @@ pub fn backoff_seconds(failed_attempts: u32) -> u64 {
     let raw = 1u64.checked_shl(exp).unwrap_or(MAX_BACKOFF_SECS);
     raw.min(MAX_BACKOFF_SECS)
 }
+
+/// Returns the panic-erase policy file path next to `vault_path`.
+pub fn panic_policy_path_for(vault_path: &Path) -> PathBuf {
+    vault_path
+        .parent()
+        .unwrap_or_else(|| Path::new("."))
+        .join("panic-policy.cfg")
+}
+
+/// Loads the opt-in Panic-Erase threshold (`0` = disabled; otherwise consecutive failed unlock
+/// attempts before local `vault.key` is shredded via `secure_delete_file`).
+pub fn load_panic_wipe_attempts(vault_path: &Path) -> u32 {
+    let path = panic_policy_path_for(vault_path);
+    let Ok(raw) = std::fs::read_to_string(path) else {
+        return 0;
+    };
+    let parsed = raw.trim().parse::<u32>().unwrap_or(0);
+    if parsed == 0 || (3..=50).contains(&parsed) {
+        parsed
+    } else {
+        0
+    }
+}
+
+/// Persists the opt-in Panic-Erase threshold (`0` = disabled, or `3..=50`).
+pub fn save_panic_wipe_attempts(vault_path: &Path, attempts: u32) -> Result<(), VaultError> {
+    if attempts != 0 && !(3..=50).contains(&attempts) {
+        return Err(VaultError::InvalidFormat(
+            "panic wipe threshold must be 0 (disabled) or between 3 and 50".to_owned(),
+        ));
+    }
+    let path = panic_policy_path_for(vault_path);
+    if attempts == 0 {
+        if path.exists() {
+            let _ = std::fs::remove_file(path);
+        }
+        return Ok(());
+    }
+    write_atomic_with_backup(&path, format!("{attempts}\n").as_bytes(), false)
+}
+

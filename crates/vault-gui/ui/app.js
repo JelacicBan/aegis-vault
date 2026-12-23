@@ -29,6 +29,8 @@
     entries: [],
     selectedId: null,
     detail: null,
+    attachments: [],
+    shamirShares: [],
     revealPassword: false,
     showHistory: false,
     genMode: "random",
@@ -341,6 +343,9 @@
 
     $("toggle-privacy-shield").checked = !!st.privacy_shield;
     $("toggle-dead-mans-switch").checked = !!st.dead_mans_switch;
+    if ($("select-panic-wipe")) {
+      $("select-panic-wipe").value = String(st.panic_wipe_attempts || 0);
+    }
 
     const usbPill = $("ts-usb-mode-pill");
     if (st.portable_mode) {
@@ -493,12 +498,52 @@
       .join("");
   }
 
+  function formatBytes(bytes) {
+    if (!bytes || bytes < 1024) return `${bytes || 0} B`;
+    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KiB`;
+    return `${(bytes / (1024 * 1024)).toFixed(2)} MiB`;
+  }
+
+  function renderAttachments() {
+    const list = $("detail-attachments-list");
+    if (!list) return;
+    if (!state.attachments || state.attachments.length === 0) {
+      list.innerHTML = `<div class="muted small" style="padding:4px 2px;">${escapeHtml(t("doc.empty"))}</div>`;
+      return;
+    }
+    list.innerHTML = state.attachments
+      .map(
+        (doc) => `<div class="doc-item">
+          <div class="doc-item-meta">
+            <span class="doc-item-name">${escapeHtml(doc.filename)}</span>
+            <span class="doc-item-sub">${escapeHtml(formatBytes(doc.size_bytes))} · ${escapeHtml(formatTimestamp(doc.added_at))}</span>
+          </div>
+          <div class="row-btns">
+            <button type="button" class="btn-secondary btn-sm" data-export-doc="${escapeHtml(doc.doc_id)}" data-doc-name="${escapeHtml(doc.filename)}">${escapeHtml(t("doc.exportBtn"))}</button>
+            <button type="button" class="btn-danger-ghost btn-sm" data-delete-doc="${escapeHtml(doc.doc_id)}">${escapeHtml(t("doc.deleteBtn"))}</button>
+          </div>
+        </div>`
+      )
+      .join("");
+  }
+
+  async function refreshAttachments(entryId) {
+    try {
+      state.attachments = await invoke("list_entry_attachments", { entryId });
+    } catch {
+      state.attachments = [];
+    }
+    renderAttachments();
+  }
+
   async function loadDetail(id) {
     const detail = await invoke("get_entry", { id });
     state.detail = detail;
     state.revealPassword = false;
     state.showHistory = false;
+    state.attachments = [];
     renderDetail();
+    await refreshAttachments(id);
   }
 
   function renderDetail() {
@@ -552,6 +597,8 @@
     if (hasNotes) {
       $("detail-notes").textContent = d.notes;
     }
+
+    renderAttachments();
 
     if (d.history && d.history.length > 0) {
       $("detail-history-card").classList.remove("hidden");
@@ -672,6 +719,43 @@
     setTimeout(scrubPrintDom, 60000);
   }
 
+  function triggerShamirPrint(shares) {
+    if (!shares || shares.length === 0) return;
+    const sheet = $("print-shamir-sheet");
+    const printedAt = new Date().toLocaleString(locale());
+    const vaultPath = state.status?.vault_path || "—";
+    sheet.innerHTML = shares
+      .map(
+        (sh) => `<div class="shamir-cert-page">
+          <h1>${escapeHtml(t("shamir.printPageTitle", { idx: sh.index, total: sh.total }))}</h1>
+          <p class="print-sub">${escapeHtml(t("shamir.printPageSub", { threshold: sh.threshold }))}</p>
+          <div class="print-box">
+            <div class="print-lbl">${escapeHtml(t("shamir.shareLabel", { idx: sh.index, total: sh.total, threshold: sh.threshold }))}</div>
+            <div class="print-code">${escapeHtml(sh.formatted)}</div>
+          </div>
+          <div class="print-box">
+            <div class="print-lbl">${escapeHtml(t("shamir.printHolder"))}</div>
+            <div class="print-handwrite"></div>
+          </div>
+          <div class="print-meta">
+            <div><strong>${escapeHtml(t("print.pathLbl"))}</strong> ${escapeHtml(vaultPath)}</div>
+            <div><strong>${escapeHtml(t("print.kdfLbl"))}</strong> Shamir GF(256) · ${sh.threshold}-of-${sh.total} · SHA-256 Checksum</div>
+            <div><strong>${escapeHtml(t("print.dateLbl"))}</strong> ${escapeHtml(printedAt)}</div>
+          </div>
+        </div>`
+      )
+      .join("");
+
+    document.body.classList.add("print-mode-shamir");
+    const scrubShamirPrint = () => {
+      document.body.classList.remove("print-mode-shamir");
+      sheet.innerHTML = "";
+    };
+    window.addEventListener("afterprint", scrubShamirPrint, { once: true });
+    window.print();
+    setTimeout(scrubShamirPrint, 60000);
+  }
+
   function openEntryDrawer(editingDetail = null) {
     $("entry-form-error").classList.add("hidden");
     const tplBar = $("entry-template-pills");
@@ -713,6 +797,7 @@
       "modal-audit",
       "modal-settings",
       "modal-topsecret",
+      "modal-shamir-recover",
       "modal-recover",
       "modal-delete",
     ]) {
@@ -1553,7 +1638,7 @@
         document.querySelectorAll("[data-ts-tab]").forEach((b) =>
           b.classList.toggle("active", b === btn)
         );
-        for (const tab of ["usbkey", "portable", "shield", "duress"]) {
+        for (const tab of ["usbkey", "portable", "shield", "duress", "shamir"]) {
           $(`ts-tab-${tab}`).classList.toggle("hidden", tab !== target);
         }
       });
@@ -1734,6 +1819,240 @@
         await invoke("remove_duress_vault");
         await refreshStatus();
         showToast(t("toast.duressRemoved"), "info");
+      } catch (err) {
+        showToast(String(err), "error");
+      }
+    });
+
+    // =========================================================================
+    // v1.2.0: Auto-Type, Offline 2FA QR, Document Safe, Shamir 2-of-3, Panic-Erase & Sync
+    // =========================================================================
+
+    // Global Offline Auto-Type (minimizes window & types username -> Tab -> password)
+    $("btn-autotype-entry")?.addEventListener("click", async () => {
+      if (!state.detail) return;
+      try {
+        await invoke("auto_type_entry", { id: state.detail.id, pressEnter: false });
+        showToast(t("toast.autotypeDone"), "success");
+      } catch (err) {
+        showToast(String(err), "error");
+      }
+    });
+
+    // Offline 2FA QR-PNG scanner in Entry Drawer
+    $("btn-scan-totp-qr")?.addEventListener("click", async () => {
+      if (!tauriDialog) {
+        showToast(t("toast.dialogUnavailable"), "error");
+        return;
+      }
+      const file = await tauriDialog.open({
+        multiple: false,
+        filters: [{ name: "QR Code PNG", extensions: ["png"] }],
+      });
+      if (!file || typeof file !== "string") return;
+      try {
+        const res = await invoke("import_totp_qr", { input: file, isFilePath: true });
+        $("entry-totp").value = res.secret;
+        $("entry-totp").type = "text";
+        if (!$("entry-title").value.trim() && res.issuer) {
+          $("entry-title").value = res.issuer;
+        }
+        if (!$("entry-username").value.trim() && res.account) {
+          $("entry-username").value = res.account;
+        }
+        showToast(t("toast.totpQrOk"), "success");
+      } catch (err) {
+        showToast(String(err), "error");
+      }
+    });
+
+    // Encrypted Document Safe (Attach / Export / Shred)
+    $("btn-add-attachment")?.addEventListener("click", async () => {
+      if (!state.detail) return;
+      if (!tauriDialog) {
+        showToast(t("toast.dialogUnavailable"), "error");
+        return;
+      }
+      const file = await tauriDialog.open({ multiple: false });
+      if (!file || typeof file !== "string") return;
+      try {
+        const meta = await invoke("add_entry_attachment", {
+          entryId: state.detail.id,
+          filePath: file,
+        });
+        await refreshAttachments(state.detail.id);
+        showToast(t("toast.docAdded", { name: meta.filename }), "success");
+      } catch (err) {
+        handleProAwareError(err);
+      }
+    });
+
+    $("detail-attachments-list")?.addEventListener("click", async (e) => {
+      const expBtn = e.target.closest("[data-export-doc]");
+      if (expBtn) {
+        if (!tauriDialog) {
+          showToast(t("toast.dialogUnavailable"), "error");
+          return;
+        }
+        const docId = expBtn.dataset.exportDoc;
+        const defaultName = expBtn.dataset.docName || "document.bin";
+        const outPath = await tauriDialog.save({ defaultPath: defaultName });
+        if (!outPath) return;
+        try {
+          const name = await invoke("export_entry_attachment", { docId, outputPath: outPath });
+          showToast(t("toast.docExported", { name }), "success");
+        } catch (err) {
+          showToast(String(err), "error");
+        }
+        return;
+      }
+      const delBtn = e.target.closest("[data-delete-doc]");
+      if (delBtn && state.detail) {
+        try {
+          await invoke("delete_entry_attachment", { docId: delBtn.dataset.deleteDoc });
+          await refreshAttachments(state.detail.id);
+          showToast(t("toast.docDeleted"), "info");
+        } catch (err) {
+          showToast(String(err), "error");
+        }
+      }
+    });
+
+    // Panic-Erase (Self-Destruct on failed unlock attempts)
+    $("select-panic-wipe")?.addEventListener("change", async (e) => {
+      const prev = state.status?.panic_wipe_attempts || 0;
+      const attempts = Number(e.target.value);
+      try {
+        const st = await invoke("set_panic_wipe_attempts", { attempts });
+        state.status = st;
+        syncTopSecretUi(st);
+        showToast(t("toast.panicSaved"), "success");
+      } catch (err) {
+        e.target.value = String(prev);
+        handleProAwareError(err);
+      }
+    });
+
+    // Shamir 2-of-3 Family & Estate Shares (Generate, Copy, Print 3 A4 Certificates, Combine)
+    $("btn-gen-shamir")?.addEventListener("click", async () => {
+      try {
+        const shares = await invoke("generate_shamir_shares", { threshold: 2, total: 3 });
+        state.shamirShares = shares;
+        const out = $("shamir-shares-out");
+        out.innerHTML = shares
+          .map(
+            (sh, idx) => `<div class="shamir-share-card">
+              <div class="shamir-share-head">
+                <span class="field-row-label">${escapeHtml(t("shamir.shareLabel", { idx: sh.index, total: sh.total, threshold: sh.threshold }))}</span>
+                <button type="button" class="btn-copy btn-sm" data-copy-share="${idx}">${escapeHtml(t("btn.copy"))}</button>
+              </div>
+              <div class="shamir-share-code">${escapeHtml(sh.formatted)}</div>
+            </div>`
+          )
+          .join("");
+        out.classList.remove("hidden");
+        $("btn-print-shamir")?.classList.remove("hidden");
+      } catch (err) {
+        handleProAwareError(err);
+      }
+    });
+
+    $("shamir-shares-out")?.addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-copy-share]");
+      if (!btn) return;
+      const sh = state.shamirShares[Number(btn.dataset.copyShare)];
+      if (sh) copyWithAutoClear(`Shamir #${sh.index}`, sh.formatted, btn);
+    });
+
+    $("btn-print-shamir")?.addEventListener("click", () => {
+      triggerShamirPrint(state.shamirShares);
+    });
+
+    $("btn-ts-combine-shamir")?.addEventListener("click", async () => {
+      const s1 = $("ts-shamir-in1").value.trim();
+      const s2 = $("ts-shamir-in2").value.trim();
+      const out = $("ts-shamir-combined");
+      try {
+        const key = await invoke("combine_shamir_shares", { shares: [s1, s2] });
+        out.textContent = key;
+        out.classList.remove("hidden");
+        showToast(t("shamir.recOk"), "success");
+      } catch (err) {
+        out.classList.add("hidden");
+        showToast(String(err), "error");
+      }
+    });
+
+    // Lockscreen Shamir 2-of-3 Reconstructor (Zero-Lockout: works even when locked!)
+    $("btn-open-shamir-recover")?.addEventListener("click", () => {
+      $("form-shamir-recover").reset();
+      $("lock-shamir-error").classList.add("hidden");
+      $("modal-shamir-recover").classList.remove("hidden");
+      $("lock-shamir-1").focus();
+    });
+
+    $("form-shamir-recover")?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const errEl = $("lock-shamir-error");
+      errEl.classList.add("hidden");
+      const s1 = $("lock-shamir-1").value.trim();
+      const s2 = $("lock-shamir-2").value.trim();
+      try {
+        const key = await invoke("combine_shamir_shares", { shares: [s1, s2] });
+        $("unlock-sk").value = key;
+        $("unlock-sk-group").classList.remove("hidden");
+        $("form-shamir-recover").reset();
+        closeAllModals();
+        showToast(t("shamir.recOk"), "success");
+        $("unlock-pw").focus();
+      } catch (err) {
+        errEl.textContent = String(err);
+        errEl.classList.remove("hidden");
+      }
+    });
+
+    // Offline Vault Merge Sync (PC <-> USB / NAS / Syncthing)
+    $("btn-merge-vault")?.addEventListener("click", async () => {
+      const pw = $("merge-vault-pw").value;
+      if (!pw) {
+        showToast(t("toast.needBackupPw"), "error");
+        return;
+      }
+      if (!tauriDialog) {
+        showToast(t("toast.dialogUnavailable"), "error");
+        return;
+      }
+      const backupPath = await tauriDialog.open({
+        multiple: false,
+        filters: [{ name: "Aegis Vault", extensions: ["aegis"] }],
+      });
+      if (!backupPath || typeof backupPath !== "string") return;
+
+      const keyPath = await tauriDialog.open({
+        defaultPath: `${backupPath}.key`,
+        multiple: false,
+        filters: [{ name: "Aegis Secret Key", extensions: ["key"] }],
+      });
+      if (!keyPath || typeof keyPath !== "string") return;
+
+      try {
+        const sum = await invoke("merge_external_vault", {
+          backupPath,
+          keyPath,
+          password: pw,
+        });
+        $("merge-vault-pw").value = "";
+        await refreshStatus();
+        await refreshEntries();
+        showToast(
+          t("toast.syncDone", {
+            added: sum.added,
+            updated: sum.updated,
+            kept: sum.kept_local,
+            hist: sum.history_preserved,
+          }),
+          "success"
+        );
       } catch (err) {
         showToast(String(err), "error");
       }

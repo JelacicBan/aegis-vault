@@ -35,6 +35,7 @@ struct Cli {
 #[derive(Clone, Copy, ValueEnum)]
 enum TierArg {
     Pro,
+    Family,
     Team,
 }
 
@@ -42,6 +43,7 @@ impl From<TierArg> for LicenseTier {
     fn from(v: TierArg) -> Self {
         match v {
             TierArg::Pro => Self::ProLifetime,
+            TierArg::Family => Self::Family,
             TierArg::Team => Self::Team,
         }
     }

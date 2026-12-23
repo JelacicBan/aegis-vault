@@ -6,6 +6,7 @@
 #![forbid(unsafe_code)]
 #![deny(warnings)]
 
+pub mod attachments;
 pub mod audit;
 pub mod crypto;
 pub mod error;
@@ -15,11 +16,19 @@ pub mod import_export;
 pub mod license;
 pub mod model;
 pub mod secrets;
+pub mod shamir;
 pub mod storage;
+pub mod sync;
 pub mod totp;
+pub mod totp_qr;
 pub mod usb_key;
 pub mod vault;
 
+pub use attachments::{
+    delete_encrypted_attachment, list_attachments_for_entry, read_encrypted_attachment,
+    reencrypt_all_attachments, sanitize_filename, save_encrypted_attachment, AttachmentMeta,
+    MAX_ATTACHMENT_BYTES,
+};
 pub use audit::{audit_vault, hibp_sha1_prefix_suffix, AuditReport, DuplicateGroup, OldEntryFinding, WeakEntryFinding};
 pub use crypto::{
     aead_decrypt, aead_encrypt, ct_eq_bytes, derive_argon2id, derive_kek, derive_recovery_kek,
@@ -45,11 +54,15 @@ pub use model::{
     MAX_ENTRIES,
 };
 pub use secrets::{fill_random, KeyEncryptionKey, MasterPassword, RecoveryCode, SecretKey, VaultKey};
+pub use shamir::{combine_secret_key_shares, split_secret_key, ShamirShare};
 pub use storage::{
-    load_secret_key_file, load_vault_file, lockstate_path_for, save_secret_key_file,
-    save_vault_atomic, BruteForceGuard,
+    load_panic_wipe_attempts, load_secret_key_file, load_vault_file, lockstate_path_for,
+    panic_policy_path_for, save_panic_wipe_attempts, save_secret_key_file, save_vault_atomic,
+    BruteForceGuard,
 };
+pub use sync::{merge_vault_payloads, MergeSummary};
 pub use totp::{generate_totp_code, validate_totp_secret};
+pub use totp_qr::{decode_totp_qr_png, parse_otpauth_uri, ParsedTotpUri};
 pub use usb_key::{
     create_portable_usb, detect_portable_mode, is_usb_key_still_present, load_usb_binding,
     read_usb_key_file, remove_usb_binding, save_usb_binding, scan_for_matching_usb_key,

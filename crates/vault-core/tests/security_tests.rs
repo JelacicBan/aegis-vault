@@ -857,4 +857,183 @@ fn chrome_edge_and_firefox_csv_auto_import() {
     assert_eq!(ff_entries[0].username, "alice@proton.me");
 }
 
+#[test]
+fn shamir_2_of_3_and_3_of_5_roundtrip_and_tamper_rejection() {
+    let sk = SecretKey::generate().expect("secret key");
+
+    // 2-of-3: every pair reconstructs the exact 128-bit secret key
+    let shares = vault_core::split_secret_key(&sk, 2, 3).expect("split 2-of-3");
+    assert_eq!(shares.len(), 3);
+    for (i, j) in [(0, 1), (0, 2), (1, 2)] {
+        let recovered = vault_core::combine_secret_key_shares(&[
+            shares[i].formatted.clone(),
+            shares[j].formatted.clone(),
+        ])
+        .expect("combine pair");
+        assert_eq!(recovered.as_bytes(), sk.as_bytes());
+    }
+
+    // Single share or duplicate share MUST fail
+    assert!(vault_core::combine_secret_key_shares(&[shares[0].formatted.clone()]).is_err());
+    assert!(vault_core::combine_secret_key_shares(&[
+        shares[0].formatted.clone(),
+        shares[0].formatted.clone(),
+    ])
+    .is_err());
+
+    // Tampered character MUST fail checksum verification
+    let mut bad = shares[0].formatted.clone().into_bytes();
+    let idx = bad.len() - 1;
+    bad[idx] = if bad[idx] == b'A' { b'B' } else { b'A' };
+    let bad_str = String::from_utf8(bad).expect("utf8");
+    assert!(vault_core::combine_secret_key_shares(&[bad_str, shares[1].formatted.clone()]).is_err());
+
+    // 3-of-5 reconstruction
+    let shares5 = vault_core::split_secret_key(&sk, 3, 5).expect("split 3-of-5");
+    assert!(vault_core::combine_secret_key_shares(&[
+        shares5[0].formatted.clone(),
+        shares5[1].formatted.clone(),
+    ])
+    .is_err());
+    let rec5 = vault_core::combine_secret_key_shares(&[
+        shares5[0].formatted.clone(),
+        shares5[2].formatted.clone(),
+        shares5[4].formatted.clone(),
+    ])
+    .expect("combine 3-of-5");
+    assert_eq!(rec5.as_bytes(), sk.as_bytes());
+}
+
+#[test]
+fn encrypted_document_safe_roundtrip_tamper_and_key_rotation() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let vp = dir.path().join("vault.aegis");
+    let vk1 = vault_core::VaultKey::generate().expect("vk1");
+    let vk2 = vault_core::VaultKey::generate().expect("vk2");
+    let entry_id = [0xAAu8; 16];
+    let pdf_bytes = b"%PDF-1.7\nSecret Passport & Seed Backup 2026\n%%EOF".to_vec();
+
+    let meta = vault_core::save_encrypted_attachment(
+        &vp,
+        &vk1,
+        entry_id,
+        "../../Reisepass 2026.pdf",
+        &pdf_bytes,
+    )
+    .expect("save attachment");
+    // Path traversal stripped!
+    assert_eq!(meta.filename, "Reisepass 2026.pdf");
+    assert_eq!(meta.size_bytes, pdf_bytes.len());
+
+    // On-disk file MUST NOT contain plaintext filename or PDF contents
+    let on_disk_path = dir
+        .path()
+        .join("safe")
+        .join(format!("{}.aegisdoc", meta.doc_id));
+    let on_disk = std::fs::read(&on_disk_path).expect("read encrypted doc");
+    assert!(!on_disk.windows(9).any(|w| w == b"Reisepass"));
+    assert!(!on_disk.windows(8).any(|w| w == b"Passport"));
+
+    // List & read back
+    let list = vault_core::list_attachments_for_entry(&vp, &vk1, entry_id).expect("list");
+    assert_eq!(list.len(), 1);
+    let (fname, decrypted) =
+        vault_core::read_encrypted_attachment(&vp, &vk1, &meta.doc_id).expect("decrypt");
+    assert_eq!(fname, "Reisepass 2026.pdf");
+    assert_eq!(decrypted.as_slice(), pdf_bytes.as_slice());
+
+    // Wrong key MUST fail
+    assert!(vault_core::read_encrypted_attachment(&vp, &vk2, &meta.doc_id).is_err());
+
+    // Key rotation re-encrypts attachment cleanly under vk2
+    let rotated = vault_core::reencrypt_all_attachments(&vp, &vk1, &vk2).expect("rotate docs");
+    assert_eq!(rotated, 1);
+    assert!(vault_core::read_encrypted_attachment(&vp, &vk1, &meta.doc_id).is_err());
+    let (_fname2, dec2) =
+        vault_core::read_encrypted_attachment(&vp, &vk2, &meta.doc_id).expect("decrypt vk2");
+    assert_eq!(dec2.as_slice(), pdf_bytes.as_slice());
+
+    // Bit-flip tamper detection
+    let mut tampered = std::fs::read(&on_disk_path).expect("read doc");
+    let tail_idx = tampered.len() - 1;
+    tampered[tail_idx] ^= 0x01;
+    std::fs::write(&on_disk_path, &tampered).expect("write tampered");
+    assert!(vault_core::read_encrypted_attachment(&vp, &vk2, &meta.doc_id).is_err());
+
+    // Secure delete removes attachment
+    vault_core::delete_encrypted_attachment(&vp, &meta.doc_id).expect("delete");
+    assert!(!on_disk_path.exists());
+}
+
+#[test]
+fn offline_vault_merge_sync_preserves_password_history() {
+    let mut local = vault_core::VaultPayload::new();
+    let mut incoming = vault_core::VaultPayload::new();
+
+    let mut e_shared =
+        VaultEntry::new("GitHub".to_owned(), "alice".to_owned(), "OldLocalPass!1".to_owned())
+            .expect("entry");
+    e_shared.updated_at = 1_700_000_100;
+    let mut e_shared_newer = e_shared.clone();
+    e_shared_newer.password = "NewRemotePass!2".to_owned();
+    e_shared_newer.updated_at = 1_700_000_500;
+
+    let e_only_remote =
+        VaultEntry::new("Proton".to_owned(), "alice@pm.me".to_owned(), "ProtonPass!3".to_owned())
+            .expect("remote");
+
+    local.add_entry(e_shared).expect("add local");
+    incoming.add_entry(e_shared_newer).expect("add remote 1");
+    incoming.add_entry(e_only_remote).expect("add remote 2");
+
+    let summary = vault_core::merge_vault_payloads(&mut local, &incoming).expect("merge");
+    assert_eq!(summary.added, 1);
+    assert_eq!(summary.updated, 1);
+    assert_eq!(summary.history_preserved, 1);
+    assert_eq!(local.entries.len(), 2);
+
+    let gh = local.find_entry("GitHub").expect("gh");
+    assert_eq!(gh.password, "NewRemotePass!2");
+    assert!(gh.history.iter().any(|h| h.password == "OldLocalPass!1"));
+}
+
+#[test]
+fn totp_otpauth_uri_parsing_and_family_tier_and_panic_policy() {
+    let parsed = vault_core::parse_otpauth_uri(
+        "otpauth://totp/GitHub:octocat%40example.com?secret=JBSWY3DPEHPK3PXP&issuer=GitHub&digits=6&period=30",
+    )
+    .expect("parse otpauth");
+    assert_eq!(parsed.issuer.as_deref(), Some("GitHub"));
+    assert_eq!(parsed.account.as_deref(), Some("octocat@example.com"));
+    assert_eq!(parsed.secret, "JBSWY3DPEHPK3PXP");
+    assert!(vault_core::parse_otpauth_uri("https://example.com").is_err());
+
+    // Family & Estate tier signing/verification
+    let seed = [
+        0x9d, 0x61, 0xb1, 0x9d, 0xef, 0xfd, 0x5a, 0x60, 0xba, 0x84, 0x4a, 0xf4, 0x92, 0xec, 0x2c,
+        0xc4, 0x44, 0x49, 0xc5, 0x69, 0x7b, 0x32, 0x69, 0x19, 0x70, 0x3b, 0xac, 0x03, 0x1c, 0xae,
+        0x7f, 0x60,
+    ];
+    let pubkey = vault_core::parse_pubkey_hex(
+        "d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a",
+    )
+    .expect("pubkey");
+    let fam_key = vault_core::sign_license_key(&seed, vault_core::LicenseTier::Family, 360, [7u8; 8])
+        .expect("sign family");
+    assert!(fam_key.starts_with("AEGIS-FAM-"));
+    let fam_info = vault_core::verify_license_key(&fam_key, &pubkey).expect("verify family");
+    assert_eq!(fam_info.tier, vault_core::LicenseTier::Family);
+
+    // Panic-Erase policy persistence
+    let dir = tempfile::tempdir().expect("tempdir");
+    let vp = dir.path().join("vault.aegis");
+    assert_eq!(vault_core::load_panic_wipe_attempts(&vp), 0);
+    vault_core::save_panic_wipe_attempts(&vp, 10).expect("save panic");
+    assert_eq!(vault_core::load_panic_wipe_attempts(&vp), 10);
+    assert!(vault_core::save_panic_wipe_attempts(&vp, 2).is_err());
+    vault_core::save_panic_wipe_attempts(&vp, 0).expect("disable panic");
+    assert_eq!(vault_core::load_panic_wipe_attempts(&vp), 0);
+}
+
+
 
