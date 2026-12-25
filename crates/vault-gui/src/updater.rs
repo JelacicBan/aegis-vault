@@ -308,7 +308,7 @@ pub fn download_and_verify_update(
     let verified_hex = HEXLOWER.encode(&actual_hash);
     let path_str = target_path.to_string_lossy().into_owned();
 
-    // 4. Launch verified installer on Windows; on Linux mark executable and report path
+    // 4. Launch verified installer on Windows/macOS; on Linux mark executable and report path
     #[cfg(target_os = "windows")]
     {
         std::process::Command::new(&target_path)
@@ -323,7 +323,22 @@ pub fn download_and_verify_update(
                     .to_owned(),
         })
     }
-    #[cfg(not(target_os = "windows"))]
+    #[cfg(target_os = "macos")]
+    {
+        std::process::Command::new("open")
+            .arg(&target_path)
+            .spawn()
+            .map_err(|e| format!("macOS DMG konnte nicht geöffnet werden: {e}"))?;
+        Ok(UpdateInstallDto {
+            verified_sha256: verified_hex,
+            installer_path: path_str.clone(),
+            launched_installer: false,
+            message: format!(
+                "SHA-256 verifiziert! Das macOS-Image (AegisVault-universal.dmg) wurde geöffnet: {path_str}"
+            ),
+        })
+    }
+    #[cfg(not(any(target_os = "windows", target_os = "macos")))]
     {
         #[cfg(unix)]
         {

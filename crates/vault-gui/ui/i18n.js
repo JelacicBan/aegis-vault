@@ -344,7 +344,7 @@
 
       // v1.2.0 Auto-Type, 2FA QR, Document Safe, Shamir 2-of-3, Panic-Erase & Sync
       "btn.autotype": "Auto-Type",
-      "btn.autotypeTitle": "Minimiert Aegis Vault und tippt Benutzername → Tab → Passwort direkt ins letzte Fenster (ohne Zwischenablage!)",
+      "btn.autotypeTitle": "Minimiert Aegis Vault und tippt Benutzername → Tab → Passwort direkt ins letzte Fenster (ohne Zwischenablage · Shift+Klick = mit Enter)",
       "toast.autotypeDone": "Auto-Type abgeschlossen (ohne Spur in der Zwischenablage).",
       "field.totpQrBtn": "QR-PNG scannen",
       "field.totpPhV2": "Base32-Secret oder otpauth://totp/... URI einfügen",
@@ -728,7 +728,7 @@
 
       // v1.2.0 Auto-Type, 2FA QR, Document Safe, Shamir 2-of-3, Panic-Erase & Sync
       "btn.autotype": "Auto-Type",
-      "btn.autotypeTitle": "Minimizes Aegis Vault and types Username → Tab → Password directly into the previous window (zero clipboard trace!)",
+      "btn.autotypeTitle": "Minimizes Aegis Vault and types Username → Tab → Password directly into the previous window (zero clipboard trace · Shift+Click = with Enter)",
       "toast.autotypeDone": "Auto-Type finished (zero clipboard trace).",
       "field.totpQrBtn": "Scan QR PNG",
       "field.totpPhV2": "Base32 secret or paste otpauth://totp/... URI",

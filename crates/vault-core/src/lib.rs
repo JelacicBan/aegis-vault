@@ -25,9 +25,9 @@ pub mod usb_key;
 pub mod vault;
 
 pub use attachments::{
-    delete_encrypted_attachment, list_attachments_for_entry, read_encrypted_attachment,
-    reencrypt_all_attachments, sanitize_filename, save_encrypted_attachment, AttachmentMeta,
-    MAX_ATTACHMENT_BYTES,
+    copy_matching_attachments, delete_encrypted_attachment, list_all_attachments,
+    list_attachments_for_entry, read_encrypted_attachment, reencrypt_all_attachments,
+    sanitize_filename, save_encrypted_attachment, AttachmentMeta, MAX_ATTACHMENT_BYTES,
 };
 pub use audit::{audit_vault, hibp_sha1_prefix_suffix, AuditReport, DuplicateGroup, OldEntryFinding, WeakEntryFinding};
 pub use crypto::{

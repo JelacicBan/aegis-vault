@@ -103,35 +103,65 @@ fn windows_send_credentials(
         out.push(up);
     }
 
-    let mut inputs: Vec<INPUT> = Vec::with_capacity((username.len() + password.len() + 4) * 2);
+    fn send_and_wipe(inputs: &mut [INPUT]) -> Result<(), OsError> {
+        use std::sync::atomic::{compiler_fence, Ordering};
+
+        if inputs.is_empty() {
+            return Ok(());
+        }
+        let count = u32::try_from(inputs.len())
+            .map_err(|_| OsError::AutoTypeFailed("Auto-Type sequence too long".to_owned()))?;
+        let cb_size = i32::try_from(size_of::<INPUT>())
+            .map_err(|_| OsError::AutoTypeFailed("invalid INPUT struct size".to_owned()))?;
+
+        // SAFETY: `inputs.as_ptr()` points to `count` valid, initialized `INPUT` structs of size `cb_size`.
+        // `SendInput` only reads from the buffer synchronously and does not retain the pointer.
+        let sent = unsafe { SendInput(count, inputs.as_ptr(), cb_size) };
+
+        // Wipe all keystroke UTF-16 scan codes from RAM immediately after SendInput.
+        for item in inputs.iter_mut() {
+            // SAFETY: `item` is a valid, aligned mutable reference to `INPUT`; an all-zero
+            // bit pattern is valid for the C-ABI Win32 `INPUT` struct/union.
+            unsafe {
+                std::ptr::write_volatile(item, std::mem::zeroed());
+            }
+        }
+        compiler_fence(Ordering::SeqCst);
+
+        if sent == 0 {
+            return Err(OsError::AutoTypeFailed(
+                "Windows SendInput was blocked (target window may run elevated as Administrator)"
+                    .to_owned(),
+            ));
+        }
+        Ok(())
+    }
+
     if !username.is_empty() {
-        make_unicode_events(username, &mut inputs);
+        let mut user_inputs: Vec<INPUT> = Vec::with_capacity((username.len() + 2) * 2);
+        make_unicode_events(username, &mut user_inputs);
         if !password.is_empty() {
-            make_vk_events(VK_TAB, &mut inputs);
+            make_vk_events(VK_TAB, &mut user_inputs);
+        }
+        send_and_wipe(&mut user_inputs)?;
+        if !password.is_empty() {
+            // Give browsers / Electron login forms 60 ms to shift focus to the password input.
+            std::thread::sleep(std::time::Duration::from_millis(60));
         }
     }
+
     if !password.is_empty() {
-        make_unicode_events(password, &mut inputs);
+        let mut pw_inputs: Vec<INPUT> = Vec::with_capacity(password.len() * 2);
+        make_unicode_events(password, &mut pw_inputs);
+        send_and_wipe(&mut pw_inputs)?;
     }
+
     if press_enter && (!username.is_empty() || !password.is_empty()) {
-        make_vk_events(VK_RETURN, &mut inputs);
-    }
-    if inputs.is_empty() {
-        return Ok(());
+        std::thread::sleep(std::time::Duration::from_millis(30));
+        let mut enter_inputs: Vec<INPUT> = Vec::with_capacity(2);
+        make_vk_events(VK_RETURN, &mut enter_inputs);
+        send_and_wipe(&mut enter_inputs)?;
     }
 
-    let count = u32::try_from(inputs.len())
-        .map_err(|_| OsError::AutoTypeFailed("Auto-Type sequence too long".to_owned()))?;
-    let cb_size = i32::try_from(size_of::<INPUT>())
-        .map_err(|_| OsError::AutoTypeFailed("invalid INPUT struct size".to_owned()))?;
-
-    // SAFETY: `inputs.as_ptr()` points to `count` valid, initialized `INPUT` structs of size `cb_size`.
-    // `SendInput` only reads from the buffer synchronously and does not retain the pointer.
-    let sent = unsafe { SendInput(count, inputs.as_ptr(), cb_size) };
-    if sent == 0 {
-        return Err(OsError::AutoTypeFailed(
-            "Windows SendInput was blocked (target window may run elevated as Administrator)".to_owned(),
-        ));
-    }
     Ok(())
 }

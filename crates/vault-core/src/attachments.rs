@@ -13,7 +13,7 @@ use hkdf::Hkdf;
 use serde::{Deserialize, Serialize};
 use sha2::Sha256;
 use vault_os::secure_delete_file;
-use zeroize::{Zeroize, Zeroizing};
+use zeroize::{Zeroize, ZeroizeOnDrop, Zeroizing};
 
 use crate::crypto::{aead_decrypt, aead_encrypt};
 use crate::error::VaultError;
@@ -39,7 +39,7 @@ pub struct AttachmentMeta {
     pub added_at: i64,
 }
 
-#[derive(Serialize, Deserialize)]
+#[derive(Serialize, Deserialize, Zeroize, ZeroizeOnDrop)]
 struct EncryptedDocPayload {
     entry_id: [u8; 16],
     filename: String,
@@ -53,6 +53,16 @@ pub fn safe_dir_for_vault(vault_path: &Path) -> PathBuf {
         .parent()
         .unwrap_or_else(|| Path::new("."))
         .join(SAFE_DIR_NAME)
+}
+
+fn ensure_private_safe_dir(safe_dir: &Path) -> Result<(), VaultError> {
+    fs::create_dir_all(safe_dir)?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = fs::set_permissions(safe_dir, fs::Permissions::from_mode(0o700));
+    }
+    Ok(())
 }
 
 fn derive_doc_key(vault_key: &VaultKey, doc_id: &[u8; 16]) -> Result<Zeroizing<[u8; 32]>, VaultError> {
@@ -167,9 +177,10 @@ pub fn save_encrypted_attachment(
         content: data.to_vec(),
     };
     let blob = seal_doc_blob(vault_key, &doc_id, &payload)?;
+    drop(payload); // Deterministically zeroizes plaintext content + filename via ZeroizeOnDrop.
 
     let safe_dir = safe_dir_for_vault(vault_path);
-    fs::create_dir_all(&safe_dir)?;
+    ensure_private_safe_dir(&safe_dir)?;
     let doc_id_hex = HEXLOWER.encode(&doc_id);
     let dest = safe_dir.join(format!("{doc_id_hex}.aegisdoc"));
     write_atomic_with_backup(&dest, &blob, false)?;
@@ -183,11 +194,11 @@ pub fn save_encrypted_attachment(
     })
 }
 
-/// Lists all encrypted attachments belonging to `entry_id` (ignores unreadable/other-slot docs).
-pub fn list_attachments_for_entry(
+/// Lists all encrypted attachments across all entries belonging to `vault_key`
+/// (silently ignores attachments encrypted under another slot, preserving Duress stealth).
+pub fn list_all_attachments(
     vault_path: &Path,
     vault_key: &VaultKey,
-    entry_id: [u8; 16],
 ) -> Result<Vec<AttachmentMeta>, VaultError> {
     let safe_dir = safe_dir_for_vault(vault_path);
     if !safe_dir.is_dir() {
@@ -202,22 +213,31 @@ pub fn list_attachments_for_entry(
             continue;
         }
         let Ok(raw) = fs::read(&path) else { continue };
-        let Ok((doc_id, mut payload)) = open_doc_blob(vault_key, &raw) else {
+        let Ok((doc_id, payload)) = open_doc_blob(vault_key, &raw) else {
             continue;
         };
-        if payload.entry_id == entry_id {
-            items.push(AttachmentMeta {
-                doc_id: HEXLOWER.encode(&doc_id),
-                entry_id: HEXLOWER.encode(&entry_id),
-                filename: payload.filename.clone(),
-                size_bytes: payload.content.len(),
-                added_at: payload.added_at,
-            });
-        }
-        payload.content.zeroize();
+        items.push(AttachmentMeta {
+            doc_id: HEXLOWER.encode(&doc_id),
+            entry_id: HEXLOWER.encode(&payload.entry_id),
+            filename: payload.filename.clone(),
+            size_bytes: payload.content.len(),
+            added_at: payload.added_at,
+        });
+        // `payload` drops here and automatically zeroizes `content` + `filename`.
     }
     items.sort_by_key(|a| a.added_at);
     Ok(items)
+}
+
+/// Lists all encrypted attachments belonging to `entry_id` (ignores unreadable/other-slot docs).
+pub fn list_attachments_for_entry(
+    vault_path: &Path,
+    vault_key: &VaultKey,
+    entry_id: [u8; 16],
+) -> Result<Vec<AttachmentMeta>, VaultError> {
+    let target_hex = HEXLOWER.encode(&entry_id);
+    let all = list_all_attachments(vault_path, vault_key)?;
+    Ok(all.into_iter().filter(|m| m.entry_id == target_hex).collect())
 }
 
 /// Decrypts a single attachment by `doc_id_hex` and returns `(sanitized_filename, Zeroizing<Vec<u8>>)`.
@@ -232,8 +252,10 @@ pub fn read_encrypted_attachment(
     }
     let path = safe_dir_for_vault(vault_path).join(format!("{clean_id}.aegisdoc"));
     let raw = fs::read(&path)?;
-    let (_id, payload) = open_doc_blob(vault_key, &raw)?;
-    Ok((payload.filename, Zeroizing::new(payload.content)))
+    let (_id, mut payload) = open_doc_blob(vault_key, &raw)?;
+    let filename = std::mem::take(&mut payload.filename);
+    let content = Zeroizing::new(std::mem::take(&mut payload.content));
+    Ok((filename, content))
 }
 
 /// Securely shreds and deletes an encrypted attachment by `doc_id_hex`.
@@ -247,6 +269,42 @@ pub fn delete_encrypted_attachment(vault_path: &Path, doc_id_hex: &str) -> Resul
         secure_delete_file(&path)?;
     }
     Ok(())
+}
+
+/// Copies only those encrypted `.aegisdoc` files that authenticate under `vault_key`
+/// from `src_vault_path`'s `safe/` directory into `dst_vault_path`'s `safe/` directory.
+///
+/// Stealth invariant: In Duress Mode, attachments encrypted under the Primary `VaultKey`
+/// fail AEAD authentication and are NEVER copied to the Portable USB drive.
+pub fn copy_matching_attachments(
+    src_vault_path: &Path,
+    dst_vault_path: &Path,
+    vault_key: &VaultKey,
+) -> Result<usize, VaultError> {
+    let src_dir = safe_dir_for_vault(src_vault_path);
+    if !src_dir.is_dir() {
+        return Ok(0);
+    }
+    let dst_dir = safe_dir_for_vault(dst_vault_path);
+    let mut copied = 0usize;
+    for entry in fs::read_dir(&src_dir)? {
+        let Ok(entry) = entry else { continue };
+        let path = entry.path();
+        if path.extension().and_then(|s| s.to_str()) != Some("aegisdoc") {
+            continue;
+        }
+        let Ok(raw) = fs::read(&path) else { continue };
+        let Ok((doc_id, _payload)) = open_doc_blob(vault_key, &raw) else {
+            continue;
+        };
+        if copied == 0 {
+            ensure_private_safe_dir(&dst_dir)?;
+        }
+        let dest = dst_dir.join(format!("{}.aegisdoc", HEXLOWER.encode(&doc_id)));
+        write_atomic_with_backup(&dest, &raw, false)?;
+        copied += 1;
+    }
+    Ok(copied)
 }
 
 /// Re-encrypts all `.aegisdoc` files belonging to `old_key` under `new_key` during Vault Key rotation.
@@ -267,11 +325,11 @@ pub fn reencrypt_all_attachments(
             continue;
         }
         let Ok(raw) = fs::read(&path) else { continue };
-        let Ok((doc_id, mut payload)) = open_doc_blob(old_key, &raw) else {
+        let Ok((doc_id, payload)) = open_doc_blob(old_key, &raw) else {
             continue;
         };
         let resealed = seal_doc_blob(new_key, &doc_id, &payload)?;
-        payload.content.zeroize();
+        drop(payload);
         write_atomic_with_backup(&path, &resealed, false)?;
         rotated += 1;
     }

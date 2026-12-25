@@ -110,21 +110,22 @@ pub fn split_secret_key(
         let mut raw = Zeroizing::new([0u8; 20]);
         raw[..16].copy_from_slice(&y_bytes[..]);
         raw[16..20].copy_from_slice(&tag);
-        let b32 = BASE32_NOPAD.encode(&raw[..]);
+        let b32 = Zeroizing::new(BASE32_NOPAD.encode(&raw[..]));
 
         // Group into readable 4-char blocks: AEGIS-SHR-2OF3-1-XXXX-XXXX-...
-        let grouped: String = b32
-            .as_bytes()
-            .chunks(4)
-            .map(|c| std::str::from_utf8(c).unwrap_or(""))
-            .collect::<Vec<_>>()
-            .join("-");
+        let grouped = Zeroizing::new(
+            b32.as_bytes()
+                .chunks(4)
+                .map(|c| std::str::from_utf8(c).unwrap_or(""))
+                .collect::<Vec<_>>()
+                .join("-"),
+        );
 
         shares.push(ShamirShare {
             index: idx,
             threshold,
             total,
-            formatted: format!("{SHARE_PREFIX}-{threshold}OF{total}-{idx}-{grouped}"),
+            formatted: format!("{SHARE_PREFIX}-{threshold}OF{total}-{idx}-{}", grouped.as_str()),
         });
     }
 
@@ -139,7 +140,7 @@ struct ParsedShare {
 }
 
 fn parse_share(raw: &str) -> Result<ParsedShare, VaultError> {
-    let clean = raw.trim().to_ascii_uppercase();
+    let clean = Zeroizing::new(raw.trim().to_ascii_uppercase());
     let parts: Vec<&str> = clean.split('-').collect();
     if parts.len() < 5 || parts[0] != "AEGIS" || parts[1] != "SHR" {
         return Err(VaultError::InvalidFormat(
@@ -171,10 +172,12 @@ fn parse_share(raw: &str) -> Result<ParsedShare, VaultError> {
         ));
     }
 
-    let b32_body: String = parts[4..].concat();
-    let decoded = BASE32_NOPAD
-        .decode(b32_body.as_bytes())
-        .map_err(|_| VaultError::InvalidFormat("invalid Base32 in Shamir share".to_owned()))?;
+    let b32_body = Zeroizing::new(parts[4..].concat());
+    let decoded = Zeroizing::new(
+        BASE32_NOPAD
+            .decode(b32_body.as_bytes())
+            .map_err(|_| VaultError::InvalidFormat("invalid Base32 in Shamir share".to_owned()))?,
+    );
     if decoded.len() != 20 {
         return Err(VaultError::InvalidFormat(
             "invalid Shamir share length".to_owned(),

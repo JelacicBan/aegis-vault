@@ -6,13 +6,15 @@ Dieses Dokument beschreibt alle kryptografischen, architektonischen und laufzeit
 
 ## 1. Crate-Architektur & `unsafe`-Isolierung
 
-Das Projekt ist als Cargo-Workspace (Rust Edition 2021, gepinnte Toolchain in `rust-toolchain.toml`, eingecheckte `Cargo.lock`) in drei strikt getrennte Crates aufgeteilt:
+Das Projekt ist als Cargo-Workspace (Rust Edition 2021, gepinnte Toolchain in `rust-toolchain.toml`, eingecheckte `Cargo.lock`) in fünf strikt getrennte Crates aufgeteilt:
 
 | Crate | Verantwortung | `unsafe`-Policy |
 |---|---|---|
-| `vault-core` | Kryptografie, binäres Vault-Format, Datenmodell, Passwort-Generator (CSPRNG + EFF Diceware), TOTP (RFC 6238), Audit (`zxcvbn`), CSV-Import, verschlüsselter Export/Import, Brute-Force-Bremse, atomare Persistenz | `#![forbid(unsafe_code)]` |
-| `vault-os` | Betriebssystem-Sicherheitsprimitive: Speichersperre (`VirtualLock`/`mlock`), Core-Dump-Deaktivierung (`SetErrorMode`/`WerSetFlags` bzw. `setrlimit`/`prctl`), restriktive Dateirechte (Windows Owner-Only DACL / Unix `0600`), sichere Zwischenablage inkl. Windows Clipboard-History/Cloud-Ausschluss und 15-Sekunden-Auto-Clear | Einziger Ort für `unsafe`; jeder `unsafe`-Block trägt einen `// SAFETY:`-Kommentar mit Invariantenbegründung |
+| `vault-core` | Kryptografie, `VaultFormat v1/v2`, Datenmodell, Passwort-Generator (CSPRNG + EFF Diceware), TOTP (RFC 6238), Offline 2FA QR-PNG-Decoder (`png` + `rqrr`), Shamir's Secret Sharing (`GF(256)`), Dokumenten-Safe (`.aegisdoc`), Offline Vault Sync-Merge, Ed25519-Offline-Lizenzen, Audit (`zxcvbn`), Browser/CSV-Import, Brute-Force-Bremse & Panic-Erase-Policy, atomare Persistenz | `#![forbid(unsafe_code)]` |
+| `vault-os` | Betriebssystem-Sicherheitsprimitive: Speichersperre (`VirtualLock`/`mlock`), Core-Dump-Deaktivierung (`SetErrorMode`/`WerSetFlags` bzw. `setrlimit`/`prctl`), restriktive Dateirechte (Windows Owner-Only DACL / Unix `0600` & `0700`), sicheres Schreddern (`secure_delete_file`), privates Windows-Clipboard + 15-Sekunden-Auto-Clear, natives Offline Auto-Type (`SendInput` mit `KEYEVENTF_UNICODE` + sofortiges Überschreiben des `INPUT`-Puffers) | Einziger Ort für `unsafe`; jeder `unsafe`-Block trägt einen `// SAFETY:`-Kommentar mit Invariantenbegründung |
 | `vault-cli` | CLI (`clap`), Tastatur-TUI (`ratatui` + `crossterm`), Auto-Lock-Session, Panic-Hook, optionaler HIBP k-Anonymity Client (`ureq` + `rustls`) | `#![forbid(unsafe_code)]` |
+| `vault-gui` | Native Desktop-App (Tauri v2, strikte Offline-CSP `connect-src 'none'`, System-Tray, 500-ms-Watchdog für Auto-Lock & Dead-Man's Switch, Windows Privacy Shield `WDA_EXCLUDEFROMCAPTURE`, Opt-In HIBP & SHA-256-verifizierter In-App-Updater) | `#![forbid(unsafe_code)]` |
+| `aegis-keygen` | Privates Herausgeber-Werkzeug für Ed25519-Offline-Lizenzschlüssel (`AEGIS-PRO`, `AEGIS-FAM`, `AEGIS-TEAM`) | `#![forbid(unsafe_code)]` |
 
 Compiler- und Lint-Härtung für den gesamten Workspace:
 - `#![deny(warnings)]`
@@ -99,7 +101,11 @@ Es wird **keine selbstgebaute Kryptografie** verwendet. Alle Primitive stammen a
   - `MAX_ENTRIES = 100_000`
   - **Exact-EOF-Prüfung:** Nach dem letzten Ciphertext-Block dürfen keine überzähligen Bytes folgen.
 - **Serialisierung:** `postcard` (kompakt, deterministisch, ohne Self-Describing-Overhead, robust gegen Fuzzing).
-- **USB-Hardware-Key & Laufzeithärtung:** `AEGIS-KEY/aegis.key` bindet den 128-Bit `SecretKey` an die `vault_id` (inkl. verpflichtender Rücklese-Verifikation vor lokalem `secure_delete_file`), ein 500-ms-Watchdog erzwingt den **Dead-Man's Switch** bei USB-Abzug, Portable-Mode (`aegis-portable.marker`) nutzt ein ephemeres WebView2-Datenverzeichnis (beim Beenden gelöscht), und Windows **Privacy Shield** aktiviert `WDA_EXCLUDEFROMCAPTURE`.
+- **USB-Hardware-Key & Laufzeithärtung:** `AEGIS-KEY/aegis.key` bindet den 128-Bit `SecretKey` an die `vault_id` (inkl. verpflichtender Rücklese-Verifikation vor lokalem `secure_delete_file`), ein 500-ms-Watchdog erzwingt den **Dead-Man's Switch** bei USB-Abzug, Portable-Mode (`aegis-portable.marker`) nutzt ein ephemeres WebView2-Datenverzeichnis (beim Beenden gelöscht) und kopiert ausschließlich Anhänge des aktiven `VaultKey` (Duress-Stealth), und Windows **Privacy Shield** aktiviert `WDA_EXCLUDEFROMCAPTURE`.
+- **2-von-3 Familien- & Notfall-Erbe (Shamir's Secret Sharing):** Konstantzeit-GF(256)-Arithmetik (AES-Polynom `0x11B`, keine geheimnisabhängigen Lookup-Tabellen), 32-Bit-SHA-256-Prüfsumme pro Share (`AEGIS-SHR-2OF3-...`), alle Zwischenpuffer in `Zeroizing`.
+- **Verschlüsselter Dokumenten-Safe (`safe/<32-hex>.aegisdoc`):** Pro-Dokument-Subkey via `HKDF-SHA256(salt = doc_id, ikm = VK, info = "AEGIS-DOCSAFE-V1" || doc_id)`, XChaCha20-Poly1305 mit 192-Bit-Zufallsnonce & Header als AAD, `ZeroizeOnDrop` auf `EncryptedDocPayload`, Owner-Only-Ordner (`0700` unter Unix/macOS), 15-MiB-Limit, automatische Neuverschlüsselung bei `rotate_vault_key`.
+- **Panic-Erase (Opt-In):** Persistente Policy in `panic-policy.cfg` (`0` = Aus, oder `3..=50` Fehlversuche); bei Erreichen des Limits wird die lokale `vault.key` via `secure_delete_file` überschrieben und entfernt, während USB-Key/Notfall-PDF/Shamir-Anteile erhalten bleiben.
+- **Offline Auto-Type & 2FA-QR-Scanner:** Windows-11-`SendInput` (`KEYEVENTF_UNICODE`, layout-unabhängig, 60-ms-Fokus-Pause nach `Tab`, sofortiges `write_volatile`-Überschreiben des `INPUT`-Puffers); Pure-Rust-PNG-QR-Decoder (`png` + `rqrr`) mit harten Limits (max. 4 MiB Dateigröße, max. 4096×4096 Pixel, max. 64 MiB dekodierter Puffer).
 
 ---
 

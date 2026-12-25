@@ -362,7 +362,7 @@
       usbPill.className = "pill-badge";
     }
 
-    $("btn-restore-standard").classList.toggle("hidden", !st.usb_required || st.portable_mode);
+    $("btn-restore-standard").classList.toggle("hidden", (!st.usb_required && st.key_exists) || st.portable_mode);
     $("usb-remove-local-wrap").classList.toggle("hidden", st.portable_mode);
 
     const duressPill = $("ts-duress-pill");
@@ -1114,6 +1114,7 @@
       } catch (err) {
         errEl.textContent = String(err);
         errEl.classList.remove("hidden");
+        await refreshStatus().catch(() => {});
         $("unlock-pw").select();
       } finally {
         setButtonLoading(btn, false);
@@ -1828,11 +1829,14 @@
     // v1.2.0: Auto-Type, Offline 2FA QR, Document Safe, Shamir 2-of-3, Panic-Erase & Sync
     // =========================================================================
 
-    // Global Offline Auto-Type (minimizes window & types username -> Tab -> password)
-    $("btn-autotype-entry")?.addEventListener("click", async () => {
+    // Global Offline Auto-Type (minimizes window & types username -> Tab -> password; Shift+Click = Enter)
+    $("btn-autotype-entry")?.addEventListener("click", async (e) => {
       if (!state.detail) return;
       try {
-        await invoke("auto_type_entry", { id: state.detail.id, pressEnter: false });
+        await invoke("auto_type_entry", {
+          id: state.detail.id,
+          pressEnter: Boolean(e.shiftKey),
+        });
         showToast(t("toast.autotypeDone"), "success");
       } catch (err) {
         showToast(String(err), "error");

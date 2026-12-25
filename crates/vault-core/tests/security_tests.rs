@@ -1035,5 +1035,83 @@ fn totp_otpauth_uri_parsing_and_family_tier_and_panic_policy() {
     assert_eq!(vault_core::load_panic_wipe_attempts(&vp), 0);
 }
 
+#[test]
+fn decode_totp_qr_png_decodes_real_qr_and_rejects_malformed_pngs() {
+    // Real 164x164 ISO/IEC 18004 QR Version 4-L PNG encoding:
+    // otpauth://totp/Aegis:demo@example.com?secret=JBSWY3DPEHPK3PXP&issuer=Aegis
+    const QR_PNG_B64: &str = concat!(
+        "iVBORw0KGgoAAAANSUhEUgAAAKQAAACkCAAAAAA83tqdAAAB4ElEQVR42u3a0a6DIBBFUf//p3vf",
+        "Dc7Zwy1Jhe1Lm8bKMungcOj1ecFxiRQpUqRIkSJFinwN8iqO+3mj96Nz7q+dcUSKTAOOzhlhRgPf",
+        "36dxRIp8Gqj68ZMiSTeW8CJFpi+PBhxNxqPJW6TI1cjhRYuGQqTIWWT6vGogug+CJV2QyK2Q1QLp",
+        "m6/LVosit0LG8KiYvKuJ+wmwJFUTuRWSTtAVKgULKQATKZI0rLSZnQH+K7ASuT2SLPppWECuncYR",
+        "KfKpOegs6Ct0ZxIXKZJiUzjQLZAYgIkUWUzIdKOdNtFoTJHHIzvBfArq08ZT+p5IkeSCJOCviibd",
+        "qEiRtGiqyXpmwUUCWZEiRz98GkJVRUSaEJEi6WZTGvypOGgxTTUYIo9BkoahKpiqkUh/hmo1GCKP",
+        "QpKGtSqazuSPHh4ij0bOBPXdIvpqFyRyeyQJAEjoTzfpp0JUkUchU3hKwvpOIEBuUOTZyNRgpKaA",
+        "NLtkI1SkSHpc4EgPhc4mlUiRM4OTjYEUVLW7IJFHIUnYP9tUkEWdSJG0wSCBKN0wJRsAIkUSZKeo",
+        "UmGQohEpkhZOmpxJoIU3D0SKhMVBQtZUSGhskccjZxb9abOT/Klk6WpR5GuRv3iIFClSpEiRIkWK",
+        "/NnjDzb1zfxw1BPBAAAAAElFTkSuQmCC"
+    );
+
+    let png_bytes = data_encoding::BASE64
+        .decode(QR_PNG_B64.as_bytes())
+        .expect("valid base64 fixture");
+    let parsed = vault_core::decode_totp_qr_png(&png_bytes).expect("decode real QR PNG");
+    assert_eq!(parsed.issuer.as_deref(), Some("Aegis"));
+    assert_eq!(parsed.account.as_deref(), Some("demo@example.com"));
+    assert_eq!(parsed.secret, "JBSWY3DPEHPK3PXP");
+
+    // Empty and corrupted PNGs must fail cleanly without panicking.
+    assert!(vault_core::decode_totp_qr_png(&[]).is_err());
+    assert!(vault_core::decode_totp_qr_png(b"not a png at all").is_err());
+}
+
+#[test]
+fn copy_matching_attachments_enforces_duress_stealth() {
+    let src_dir = tempfile::tempdir().expect("src");
+    let dst_dir = tempfile::tempdir().expect("dst");
+    let src_vp = src_dir.path().join("vault.aegis");
+    let dst_vp = dst_dir.path().join("vault.aegis");
+
+    let vk_primary = vault_core::VaultKey::generate().expect("vk primary");
+    let vk_duress = vault_core::VaultKey::generate().expect("vk duress");
+    let entry_primary = [0x11u8; 16];
+    let entry_duress = [0x22u8; 16];
+
+    vault_core::save_encrypted_attachment(
+        &src_vp,
+        &vk_primary,
+        entry_primary,
+        "real_crypto_seed.pdf",
+        b"PRIMARY-SECRET-DOC",
+    )
+    .expect("save primary doc");
+    let duress_meta = vault_core::save_encrypted_attachment(
+        &src_vp,
+        &vk_duress,
+        entry_duress,
+        "wifi_manual.pdf",
+        b"DECOY-DOC",
+    )
+    .expect("save duress doc");
+
+    // list_all_attachments isolates slots cleanly.
+    let all_primary = vault_core::list_all_attachments(&src_vp, &vk_primary).expect("list primary");
+    assert_eq!(all_primary.len(), 1);
+    assert_eq!(all_primary[0].filename, "real_crypto_seed.pdf");
+
+    // Portable USB created while unlocked in Duress Mode MUST copy ONLY the Duress doc!
+    let copied = vault_core::copy_matching_attachments(&src_vp, &dst_vp, &vk_duress)
+        .expect("copy duress docs");
+    assert_eq!(copied, 1);
+
+    let dst_duress = vault_core::list_all_attachments(&dst_vp, &vk_duress).expect("dst duress");
+    assert_eq!(dst_duress.len(), 1);
+    assert_eq!(dst_duress[0].doc_id, duress_meta.doc_id);
+    assert!(vault_core::list_all_attachments(&dst_vp, &vk_primary)
+        .expect("dst primary")
+        .is_empty());
+}
+
+
 
 

@@ -1,7 +1,7 @@
 # Threat Model — Aegis Vault
 
-**Version:** 1.0  
-**Scope:** Local, offline-first Zero-Knowledge Password Manager (`vault-core`, `vault-os`, `vault-cli`) targeting Windows 11 (portable to Linux and macOS).
+**Version:** 1.2.1  
+**Scope:** Local, offline-first Zero-Knowledge Password Manager (`vault-core`, `vault-os`, `vault-cli`, `vault-gui`, `aegis-keygen`) targeting Windows 11, macOS (Universal), and Linux.
 
 ---
 
@@ -9,12 +9,12 @@
 
 | Asset | Schutzziele | Beschreibung |
 |---|---|---|
-| **Vault-Einträge** (Passwörter, TOTP-Secrets, Notizen, Benutzername, URLs, Passwortverlauf) | Vertraulichkeit, Integrität, Verfügbarkeit | Dürfen im Ruhezustand (at rest) niemals im Klartext vorliegen; jede Manipulation der Vault-Datei muss erkannt und abgelehnt werden. |
+| **Vault-Einträge & Dokumenten-Safe** (Passwörter, TOTP-Secrets, Notizen, URLs, Passwortverlauf, `.aegisdoc`-Dateianhänge bis 15 MiB) | Vertraulichkeit, Integrität, Verfügbarkeit | Dürfen im Ruhezustand (at rest) niemals im Klartext vorliegen; Dateinamen angehängter Dokumente sind ebenfalls verschlüsselt (`safe/<32-hex>.aegisdoc`, `0700`); jede Manipulation wird per AEAD abgelehnt. |
 | **Vault Key (VK, 256 Bit)** | Vertraulichkeit, flüchtige Lebensdauer | Darf niemals unverschlüsselt auf Massenspeicher geschrieben werden; muss im RAM gegen Auslagerung (Swap/Pagefile) gesperrt und bei Sperrung/Beendigung gezeroized werden. |
 | **Key Encryption Key (KEK, 256 Bit)** | Vertraulichkeit, Ableitungsstärke | Wird aus Master-Passwort + 128-Bit Secret Key mittels Argon2id + HKDF-SHA256 abgeleitet; sofort nach Unwrap/Wrap des VK gezeroized. |
-| **Master-Passwort & 128-Bit Secret Key** | Vertraulichkeit, getrennte Speicherung | Master-Passwort verlässt niemals den Kopf des Benutzers / gesperrten RAM; Secret Key wird getrennt von der Vault-Datei gespeichert. |
+| **Master-Passwort, 128-Bit Secret Key & Shamir-Anteile** | Vertraulichkeit, getrennte Speicherung | Master-Passwort verlässt niemals den Kopf des Benutzers / gesperrten RAM; Secret Key wird getrennt (lokal, auf USB-Hardware-Key oder als 2-von-3 GF(256)-Shamir-Anteile) verwahrt; ein einzelner Shamir-Anteil verrät 0 Bit. |
 | **Einmaliger Recovery-Code (256 Bit)** | Vertraulichkeit, Einmaligkeit | Darf nur zum Notfall-Entsperren dienen und wird nach erfolgreicher Nutzung kryptografisch aus dem Header entfernt. |
-| **Zwischenablage (Clipboard)** | Temporäre Vertraulichkeit | Kopierte Secrets dürfen nicht in Windows Clipboard-History oder Cloud-Sync landen und werden nach 15 s automatisch entfernt, sofern unverändert. |
+| **Zwischenablage & Auto-Type** | Temporäre Vertraulichkeit | Kopierte Secrets landen nicht in Windows Clipboard-History/Cloud-Sync (15 s Auto-Clear); Offline Auto-Type (`SendInput`) umgeht die Zwischenablage vollständig und überschreibt den `INPUT`-Puffer sofort im RAM. |
 | **Metadaten & KDF-Parameter im Header** | Integrität, Anti-Downgrade | Version, Magic Bytes, KDF-Parameter, Salze und Nonces sind per AEAD Associated Data (AAD) kryptografisch authentifiziert. |
 
 ---

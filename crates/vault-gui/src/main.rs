@@ -11,7 +11,7 @@
 mod hibp;
 mod updater;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -23,20 +23,21 @@ use tauri::{Emitter, Manager, State, WebviewWindowBuilder};
 use vault_core::audit::DEFAULT_MAX_PASSWORD_AGE_DAYS;
 use vault_core::model::current_unix_timestamp;
 use vault_core::{
-    active_license_pubkey, audit_vault, combine_secret_key_shares,
+    active_license_pubkey, audit_vault, combine_secret_key_shares, copy_matching_attachments,
     create_portable_usb as core_create_portable_usb, decode_totp_qr_png,
     delete_encrypted_attachment, detect_portable_mode, fill_random, generate_diceware_passphrase,
     generate_password, generate_totp_code, import_csv, is_usb_key_still_present,
-    list_attachments_for_entry, load_license_file, load_panic_wipe_attempts, load_secret_key_file,
-    load_usb_binding, load_vault_file, merge_vault_payloads, parse_otpauth_uri,
-    read_encrypted_attachment, reencrypt_all_attachments, remove_license_file, remove_usb_binding,
-    save_encrypted_attachment, save_license_file, save_panic_wipe_attempts, save_secret_key_file,
-    save_usb_binding, save_vault_atomic, scan_for_matching_usb_key, split_secret_key,
-    validate_master_password, validate_totp_secret, vault_id_to_hex, write_usb_key, AttachmentMeta,
-    BruteForceGuard, CsvImportFormat, DetectedUsbKey, GeneratorOptions, KdfParams, LicenseInfo,
-    MasterPassword, MergeSummary, RecoveryCode, SecretKey, UnlockedVault, UsbBindingConfig,
-    UsbKeyRole, VaultEntry, VaultError, VaultKey, DEFAULT_AUTO_LOCK_SECS, MAX_ATTACHMENT_BYTES,
-    MIN_PASSWORD_LENGTH, PORTABLE_DIR_NAME, USB_KEY_DIR_NAME, USB_KEY_FILE_NAME,
+    list_all_attachments, list_attachments_for_entry, load_license_file, load_panic_wipe_attempts,
+    load_secret_key_file, load_usb_binding, load_vault_file, merge_vault_payloads,
+    parse_otpauth_uri, read_encrypted_attachment, reencrypt_all_attachments, remove_license_file,
+    remove_usb_binding, save_encrypted_attachment, save_license_file, save_panic_wipe_attempts,
+    save_secret_key_file, save_usb_binding, save_vault_atomic, scan_for_matching_usb_key,
+    split_secret_key, validate_master_password, validate_totp_secret, vault_id_to_hex,
+    write_usb_key, AttachmentMeta, BruteForceGuard, CsvImportFormat, DetectedUsbKey,
+    GeneratorOptions, KdfParams, LicenseInfo, MasterPassword, MergeSummary, RecoveryCode,
+    SecretKey, UnlockedVault, UsbBindingConfig, UsbKeyRole, VaultEntry, VaultError, VaultKey,
+    DEFAULT_AUTO_LOCK_SECS, MAX_ATTACHMENT_BYTES, MIN_PASSWORD_LENGTH, PORTABLE_DIR_NAME,
+    USB_KEY_DIR_NAME, USB_KEY_FILE_NAME,
 };
 use vault_os::{
     auto_type_credentials, disable_core_dumps, install_secure_panic_hook, list_removable_drives,
@@ -69,6 +70,10 @@ struct SharedState {
     usb_binding: Option<UsbBindingConfig>,
     /// Verified offline Ed25519 Pro license (`None` = Free Standard Edition).
     license: Option<LicenseInfo>,
+    /// Ephemeral in-memory attachment metadata index (`entry_id_hex -> Vec<AttachmentMeta>`),
+    /// cleared immediately on lock/add/delete/rotate so entry switching is O(1) without
+    /// re-decrypting all `.aegisdoc` files on every click.
+    attachments_cache: Option<HashMap<String, Vec<AttachmentMeta>>>,
     clipboard_guard: Option<ClipboardGuard>,
     last_activity: Instant,
     auto_lock_secs: u64,
@@ -111,6 +116,7 @@ impl SharedState {
             cached_vault_id,
             usb_binding,
             license,
+            attachments_cache: None,
             clipboard_guard: None,
             last_activity: Instant::now(),
             auto_lock_secs: DEFAULT_AUTO_LOCK_SECS,
@@ -138,6 +144,7 @@ impl SharedState {
         self.vault = None; // Immediately drops & zeroizes VaultKey and VaultPayload.
         self.active_secret_key = None; // Drops & zeroizes SecretKey in OS-locked RAM.
         self.active_usb_key = None;
+        self.attachments_cache = None; // Drop all cached attachment filenames on lock.
         if let Some(guard) = self.clipboard_guard.take() {
             let _ = guard.clear_now();
         }
@@ -1010,6 +1017,7 @@ fn delete_entry(id: String, state: State<'_, AppHandleState>) -> Result<(), Stri
     for doc_id in doc_ids_to_shred {
         let _ = delete_encrypted_attachment(&st.vault_path, &doc_id);
     }
+    st.attachments_cache = None;
     st.persist()
 }
 
@@ -1231,6 +1239,7 @@ async fn rotate_vault_key(
             .lock()
             .map_err(|_| "Interner Sperrfehler".to_owned())?;
         st.vault = Some(reopened);
+        st.attachments_cache = None;
         st.last_activity = Instant::now();
     }
 
@@ -1485,12 +1494,15 @@ fn create_portable_usb(
     st.last_activity = Instant::now();
 
     let secret_key = st.clone_secret_key_for_op()?;
-    let sealed = {
+    let (sealed, active_vk_raw) = {
         let Some(ref mut v) = st.vault else {
             return Err("Vault muss entsperrt sein, um einen Portablen USB-Stick zu erstellen.".to_owned());
         };
-        v.seal().map_err(|e| e.to_string())?
+        let raw = *v.vault_key().as_bytes();
+        (v.seal().map_err(|e| e.to_string())?, raw)
     };
+    let mut vk_bytes = active_vk_raw;
+    let active_vk = VaultKey::from_bytes(&mut vk_bytes);
 
     let current_exe = std::env::current_exe().map_err(|e| e.to_string())?;
     let drive_root = PathBuf::from(&drive_path);
@@ -1502,6 +1514,10 @@ fn create_portable_usb(
     if src_lic.is_file() {
         let _ = std::fs::copy(src_lic, portable_dir.join(vault_core::LICENSE_FILE_NAME));
     }
+
+    // Copy only Document Safe attachments authenticated by the active VaultKey (Duress-stealth safe!).
+    let portable_vault_path = portable_dir.join("vault.aegis");
+    let _ = copy_matching_attachments(&st.vault_path, &portable_vault_path, &active_vk);
 
     Ok(portable_dir.display().to_string())
 }
@@ -2041,15 +2057,34 @@ fn list_entry_attachments(
     entry_id: String,
     state: State<'_, AppHandleState>,
 ) -> Result<Vec<AttachmentMeta>, String> {
-    let entry_bytes = parse_entry_id_hex(&entry_id)?;
-    let st = state
+    let _ = parse_entry_id_hex(&entry_id)?;
+    let clean_key = entry_id.trim().to_ascii_lowercase();
+    let mut st = state
         .lock()
         .map_err(|_| "Interner Sperrfehler".to_owned())?;
-    let Some(ref v) = st.vault else {
+    if st.vault.is_none() {
         return Err("Vault ist gesperrt.".to_owned());
-    };
-    list_attachments_for_entry(&st.vault_path, v.vault_key(), entry_bytes)
-        .map_err(|e| e.to_string())
+    }
+    if st.attachments_cache.is_none() {
+        let vault_path = st.vault_path.clone();
+        let all = {
+            let Some(ref v) = st.vault else {
+                return Err("Vault ist gesperrt.".to_owned());
+            };
+            list_all_attachments(&vault_path, v.vault_key()).map_err(|e| e.to_string())?
+        };
+        let mut index: HashMap<String, Vec<AttachmentMeta>> = HashMap::new();
+        for item in all {
+            index.entry(item.entry_id.clone()).or_default().push(item);
+        }
+        st.attachments_cache = Some(index);
+    }
+    Ok(st
+        .attachments_cache
+        .as_ref()
+        .and_then(|map| map.get(&clean_key))
+        .cloned()
+        .unwrap_or_default())
 }
 
 #[tauri::command]
@@ -2080,11 +2115,16 @@ fn add_entry_attachment(
         .map_err(|_| "Interner Sperrfehler".to_owned())?;
     st.require_pro("Dokumenten-Tresor (Dateianhänge)")?;
     st.last_activity = Instant::now();
-    let Some(ref v) = st.vault else {
-        return Err("Vault ist gesperrt.".to_owned());
+    let vault_path = st.vault_path.clone();
+    let saved = {
+        let Some(ref v) = st.vault else {
+            return Err("Vault ist gesperrt.".to_owned());
+        };
+        save_encrypted_attachment(&vault_path, v.vault_key(), entry_bytes, &filename, &content)
+            .map_err(|e| e.to_string())?
     };
-    save_encrypted_attachment(&st.vault_path, v.vault_key(), entry_bytes, &filename, &content)
-        .map_err(|e| e.to_string())
+    st.attachments_cache = None;
+    Ok(saved)
 }
 
 #[tauri::command]
@@ -2124,7 +2164,9 @@ fn delete_entry_attachment(
     if st.vault.is_none() {
         return Err("Vault ist gesperrt.".to_owned());
     }
-    delete_encrypted_attachment(&st.vault_path, &doc_id).map_err(|e| e.to_string())
+    delete_encrypted_attachment(&st.vault_path, &doc_id).map_err(|e| e.to_string())?;
+    st.attachments_cache = None;
+    Ok(())
 }
 
 #[tauri::command]
